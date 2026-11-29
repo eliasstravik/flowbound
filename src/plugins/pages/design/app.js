@@ -218,9 +218,15 @@ const fb = (() => {
     const menu = document.querySelector(`.menu a[data-go="${CSS.escape(current)}"]`)
     // What is missing will still be missing on a second try, so the way back comes first. A line that tells an agent
     // which command to run is not for a person on a page.
-    const back = Object.keys(params).length && menu ? link(current, {}, `All ${menu.textContent.toLowerCase()}`, { class: "btn" }) : null
-    const text = String(e.message || e).replace(/\s+[A-Z][^.:]*: npx flowbound[^.]*\.?\s*$/, "")
-    view.replaceChildren(ui.head({ title: menu ? menu.textContent : "Flowbound" }), ui.empty({ title: text, actions: [back, h("button", { class: "btn", "data-variant": back ? "outline" : null, type: "button", onclick: () => draw() }, "Try again")] }))
+    // Something that is not there gets one line and one way back, no Try again and no list of what is there instead.
+    const missing = e.code !== "rights" && /^(There is no|There's no|No )/.test(String(e.message || e))
+    const back = (missing || Object.keys(params).length) && menu ? link(current, {}, `All ${menu.textContent.toLowerCase()}`, { class: "btn", "data-variant": "outline" }) : null
+    const text = String(e.message || e)
+      .replace(/\s+[A-Z][^.:]*: npx flowbound[^.]*\.?\s*$/, "")
+      .replace(/\.?\s+(Workflows|It has|See them with|Columns):.*$/s, ".")
+      .replace(/^There is no (\w+) called "?([^".]+)"?/, "No $1 called $2")
+      .replace(/^There is no /, "No ")
+    view.replaceChildren(ui.head({ title: menu ? menu.textContent : "Flowbound" }), h("div", { class: "gone" }, h("p", {}, text), missing && back ? back : h("div", { class: "actions" }, back, h("button", { class: "btn", "data-variant": "outline", type: "button", onclick: () => draw() }, "Try again"))))
   }
   /** While a run goes on the page is refreshed, never rebuilt: only the parts marked data-live that changed are
       swapped, so what the person is doing (a scroll, a focus, a selection, a typed cap) is left alone. */
@@ -421,6 +427,18 @@ const fb = (() => {
       const fresh = { page: null, q: null, sort: null, desc: null, step: null, table: null, field: null, op: null, value: null, cols: null, status: null, period: null }
       return h("nav", { class: "tabs", "aria-label": "Tabs" }, names.map((n) => link(current, Object.fromEntries(Object.entries({ ...params, ...fresh, [key]: n.toLowerCase() }).filter(([, v]) => v != null)), n, { "aria-current": n === on ? "page" : null, onclick: (e) => (e.preventDefault(), stay({ ...fresh, [key]: n.toLowerCase() })) })))
     },
+    /** The top of a Settings section: "Settings", its sections as tabs (Connections, Spending and limits, Agents,
+        People, Publishing: the ones this Flowbound has), and a line about the one shown. ui.settings({ sub, actions }) */
+    settings(o = {}) {
+      const all = [...document.querySelectorAll(".side .subs a")]
+      const here = all.find((a) => a.dataset.go === current)
+      const head = ui.head({ title: "Settings", sub: o.sub, actions: o.actions })
+      title(here ? here.textContent : "Settings")
+      return [
+        head,
+        all.length > 1 ? h("nav", { class: "tabs", "aria-label": "Settings" }, all.filter((a) => !a.hidden).map((a) => link(a.dataset.go, {}, a.textContent, { "aria-current": a === here ? "page" : null }))) : null,
+      ].filter(Boolean)
+    },
     /** Words with their web addresses made into links (a reason that names a manual page). */
     linked: (text) => String(text).split(/(https?:\/\/[^\s)"]+)/).map((part, i) => (i % 2 ? h("a", { class: "link", href: part, target: "_blank", rel: "noreferrer" }, part) : part)),
   }
@@ -577,17 +595,19 @@ const fb = (() => {
   function menuNews() {
     if (bridge) return
     if (document.querySelector(".menu [data-count]") && current !== "/home" && current !== "/needs") call("doctor").then((r) => count(r.needs.length), () => {})
-    if (document.querySelector(".menu [data-changes]"))
+    // The badge by the name: Local (amber) or Live (green), and "· 2 not live" in amber while saved changes wait.
+    if (document.querySelector("a.place[data-go]"))
       call("workflow-changes", {}).then(
-        (r) => {
-          const n = (r.changes || []).length
-          for (const el of document.querySelectorAll(".menu [data-changes]")) {
-            el.replaceChildren(`${n} ${n === 1 ? "change" : "changes"} not live · `, h("u", {}, "See them"))
-            el.hidden = !n
-          }
-        },
+        (r) => place((r.changes || []).filter((c) => !c.state || c.state === "open").length),
         () => {},
       )
+  }
+  function place(n) {
+    for (const el of document.querySelectorAll(".place[data-place]")) {
+      el.querySelector("[data-place-text]").textContent = `${boot.live ? "Live" : "Local"}${n ? ` · ${n} not live` : ""}`
+      el.toggleAttribute("data-waiting", !!n)
+      el.title = n ? `${n} saved ${n === 1 ? "change is" : "changes are"} not live yet: see ${n === 1 ? "it" : "them"} in Settings › Publishing` : boot.live ? "Everything saved is live" : "On your own computer"
+    }
   }
   async function start() {
     frame()
@@ -598,7 +618,8 @@ const fb = (() => {
           boot.live = view.live
           for (const place of document.querySelectorAll("[data-place]")) {
             place.dataset.place = view.live ? "live" : "local"
-            place.textContent = view.live ? "Live" : "Your computer"
+            const text = place.querySelector("[data-place-text]")
+            if (text) text.textContent = view.live ? "Live" : "Local"
           }
           boot.who = { role: view.role ?? "viewer" }
           tools = new Set(view.tools ?? [])

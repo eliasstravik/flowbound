@@ -1239,7 +1239,7 @@ export const workflowSdk = (opts: { on?: Home; editor?: string; vercel?: string 
     pages: {
       "/workflows": { title: "Workflows", file: asset("workflow-sdk/workflows.html"), menu: true, order: 2 },
       "/runs": { title: "Runs", file: asset("workflow-sdk/runs.html"), menu: true, order: 3 },
-      "/schedules": { title: "Schedules", file: asset("workflow-sdk/schedules.html"), menu: true, order: 4 },
+      "/schedules": { title: "Schedules", file: asset("workflow-sdk/schedules.html") },
     },
     commands: {
       "workflow-check": {

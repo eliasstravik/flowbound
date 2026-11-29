@@ -72,7 +72,7 @@ export function changes(options: ChangesOptions = {}) {
         repo = new GitHub({ name, appId, key, installation, directory: options.directory, checks: options.checks, vercelProject: options.vercelProject ?? process.env.FLOWBOUND_VERCEL_PROJECT })
     },
     stop: () => (repo instanceof LocalGit ? repo.stop() : undefined),
-    pages: { "/changes": { title: "Changes", file: asset("changes/changes.html") } },
+    pages: { "/changes": { title: "Publishing", file: asset("changes/changes.html"), settings: 5 } },
     docs: asset("changes/changes.md"),
     tools: {
       "workflow-file": {

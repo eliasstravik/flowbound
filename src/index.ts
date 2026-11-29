@@ -36,6 +36,8 @@ export { ai, blitzapi, changes, cli, context, door, firecrawl, hook, keys, ledge
 
 /** What `flowbound.config.ts` says. Only `providers` and `permissions` are needed; the rest has a sensible default. */
 export type Config = {
+  /** The company's name, shown at the top of every page beside Local or Live (FLOWBOUND_NAME does the same). */
+  name?: string
   /** The data providers (and the model, and the tools it may write to) your workflows call. */
   providers?: Plugin[]
   /** How much the agent may do without asking: a mode and caps, and a rule of its own per workflow or provider. */
@@ -66,7 +68,7 @@ export function flowbound(c: Config = {}): Plugin[] {
     p.permissions ?? ledger({ permissions: c.permissions, freshDays: c.facts?.freshDays }),
     overview(),
     context(),
-    p.page ?? pages(),
+    p.page ?? pages({ name: c.name }),
     mcp(),
     ...(c.changes === false ? [] : [changes(c.changes)]),
     cli(),

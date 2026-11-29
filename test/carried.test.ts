@@ -250,15 +250,27 @@ test("Not now stops a run that waits for a yes; a schedule then runs again, unde
   assert.equal(out.yesBy, "not needed (auto inside caps)")
 })
 
-test("Home leads the menu and is where the address lands; the menu has a line before where you set things up; a list without Home still lands on the runs", async () => {
+test("Home leads the menu and is where the address lands; Settings comes after a line with its sections under it; a list without Home still lands on the runs", async () => {
   const home = await fetch(`${p.url()}/`, { redirect: "manual" })
   assert.equal(home.headers.get("location"), "/home")
   const html = await (await fetch(`${p.url()}/home`)).text()
   const nav = html.slice(html.indexOf('<nav class="menu"'), html.indexOf("</nav>"))
   const tabs = [...nav.matchAll(/<hr class="sep">|<a href="([^"]+)"[^>]*>([^<]+)(?:<span class="count"[^>]*><\/span>)?<\/a>/g)].map((m) => (m[1] ? `${m[1]} ${m[2]}` : "--"))
-  assert.deepEqual(tabs, ["/home Home", "/workflows Workflows", "/runs Runs", "/schedules Schedules", "/tables Data", "/context Context", "--", "/keys Connections", "/connect Agents", "/permissions Permissions"])
-  // Changes is not in the menu: a line under it says how many are not live yet, once the page has asked.
-  assert.match(nav, /<a class="publish" href="\/changes" data-go="\/changes" data-changes hidden><\/a>/)
+  assert.deepEqual(tabs, [
+    "/home Home",
+    "/workflows Workflows",
+    "/runs Runs",
+    "/tables Data",
+    "/context Context",
+    "--",
+    "/keys Settings",
+    "/keys Connections",
+    "/permissions Spending and limits",
+    "/connect Agents",
+    "/changes Publishing",
+  ])
+  // The badge by the name says Local, and how many changes are not live once the page has asked; it leads to Publishing.
+  assert.match(html, /<a class="place" href="\/changes" data-go="\/changes" data-place="local"><span data-place-text>Local<\/span><\/a>/)
   assert.match(html, /<section data-page="\/home" hidden>/)
   assert.match(html, /class="brand" href="\/" data-go="\/home"/)
   // Home's old address still opens Home, for links and agents that have it.

@@ -69,6 +69,7 @@ const render = (
     url = "",
     base = "",
     app = false,
+    name = "Flowbound",
   }: {
     path?: string
     who?: Who
@@ -76,6 +77,7 @@ const render = (
     url?: string
     base?: string
     app?: boolean
+    name?: string
   },
 ) => {
   const shown = [...all].filter(([p]) => app || p === path)
@@ -91,17 +93,24 @@ const render = (
     mermaid: app ? "ui://flowbound/mermaid.js" : at(base, "mermaid.js"),
     who: who ? { name: who.name, kind: who.kind, checked: who.checked !== false, role: who.role ?? null } : null,
   }
-  // Where you set things up (Connections, Agents, Permissions) sits under a line, after what you look at. Home's count
-  // and "N changes not live" are filled in by the page once it asks.
-  const links = menu
-    .map(
-      ([p, x], i) =>
-        `${(x.order ?? 99) >= 7 && (menu[i - 1]?.[1].order ?? 99) < 7 ? '<hr class="sep">' : ""}<a href="${base}${p}" data-go="${p}"${p === path || (x.first && path === "/needs") ? ' aria-current="page"' : ""}>${esc(x.title)}${x.first ? '<span class="count" data-count hidden></span>' : ""}</a>`,
-    )
-    .join("")
-  const changes = all.has("/changes") ? `<a class="publish" href="${base}/changes" data-go="/changes" data-changes hidden></a>` : ""
-  const brand = `<a class="brand" href="${base}/" data-go="${home(all)}">Flowbound</a>`
-  const place = `<span class="place" data-place="${live ? "live" : "local"}">${live ? "Live" : "Your computer"}</span>`
+  // What you look at (Home, Workflows, Runs, Data, Context), then under a line Settings, with its sections named under
+  // it: Connections, Spending and limits, Agents, People, Publishing. Home's count is filled in by the page once it asks.
+  const sections = (app ? shown : [...all]).filter(([, p]) => p.settings).sort(([, a], [, b]) => a.settings! - b.settings!)
+  const inSettings = sections.some(([p]) => p === path)
+  const links = [
+    ...menu.map(
+      ([p, x]) => `<a href="${base}${p}" data-go="${p}"${p === path || (x.first && path === "/needs") ? ' aria-current="page"' : ""}>${esc(x.title)}${x.first ? '<span class="count" data-count hidden></span>' : ""}</a>`,
+    ),
+    sections.length
+      ? `<hr class="sep"><a href="${base}${sections[0]![0]}" data-go="${sections[0]![0]}" data-settings${inSettings ? ' aria-current="page"' : ""}>Settings</a><p class="subs">${sections
+          .map(([p, x]) => `<a href="${base}${p}" data-go="${p}"${p === path ? ' aria-current="page"' : ""}>${esc(x.title)}</a>`)
+          .join('<span aria-hidden="true"> · </span>')}</p>`
+      : "",
+  ].join("")
+  const changes = ""
+  const brand = `<a class="brand" href="${base}/" data-go="${home(all)}">${esc(name)}</a>`
+  // Local or Live, and how many saved changes are not live yet: "Local · 2 not live". Tap it for Publishing.
+  const place = `<a class="place" href="${base}/changes" data-go="/changes" data-place="${live ? "live" : "local"}"><span data-place-text>${live ? "Live" : "Local"}</span></a>`
   const me =
     live && who?.kind === "person"
       ? `<form class="me" action="${base}/door/out" method="post"><span title="${esc(who.name)}">${esc(who.name.replace(/ \(.*\)$/, ""))}</span><button class="btn" data-variant="outline" data-size="sm" type="submit">Sign out</button></form>`
@@ -136,9 +145,9 @@ ${
 <body${app ? ' data-embedded data-mode="inline" hidden' : ""}>
 <a class="skip" href="#main">Skip to the page</a>
 <div class="app">
-<aside class="side"><div class="flex items-center justify-between gap-2">${brand}${place}</div><nav class="menu" aria-label="Pages">${links}${changes}</nav>${me}</aside>
-<header class="top">${brand}${place}<button class="btn ml-auto" data-variant="ghost" data-size="icon" type="button" id="menu-open" aria-label="Menu" aria-haspopup="dialog" data-icon="menu"></button></header>
-<dialog class="drawer" id="menu" aria-label="Menu"><div><div class="flex h-10 items-center gap-1"><button class="btn" data-variant="ghost" data-size="icon" type="button" data-close aria-label="Close the menu" data-icon="x"></button>${brand}</div><nav class="menu" aria-label="Pages">${links}${changes}</nav>${me}</div></dialog>
+<aside class="side"><div class="flex min-w-0 items-center gap-2">${brand}${place}</div><nav class="menu" aria-label="Pages">${links}${changes}</nav>${me}</aside>
+<header class="top"><button class="btn" data-variant="ghost" data-size="icon" type="button" id="menu-open" aria-label="Menu" aria-haspopup="dialog" data-icon="menu"></button>${brand}${place}</header>
+<dialog class="drawer" id="menu" aria-label="Menu"><div><div class="flex h-10 min-w-0 items-center gap-1"><button class="btn" data-variant="ghost" data-size="icon" type="button" data-close aria-label="Close the menu" data-icon="x"></button>${brand}${place}</div><nav class="menu" aria-label="Pages">${links}${changes}</nav>${me}</div></dialog>
 <main id="main" tabindex="-1"><div class="page">
 ${app ? '<header class="app-bar" id="app-actions" hidden><b>Flowbound</b><span id="app-title"></span></header><div id="app-loading" class="loading" role="status" aria-label="Loading"><span class="skeleton w-2/5"></span><span class="skeleton w-full"></span><span class="skeleton w-4/5"></span><span class="skeleton w-2/3"></span></div>' : ""}
 <div id="trouble" class="alert" data-variant="destructive" role="alert" hidden></div>
@@ -156,26 +165,26 @@ export const appPages = new Map<string, Page>([
   ["/home", { title: "Home", file: asset("overview/overview.html"), menu: true, first: true, order: 1 }],
   ["/workflows", { title: "Workflows", file: asset("workflow-sdk/workflows.html"), menu: true, order: 2 }],
   ["/runs", { title: "Runs", file: asset("workflow-sdk/runs.html"), menu: true, order: 3 }],
-  ["/schedules", { title: "Schedules", file: asset("workflow-sdk/schedules.html"), menu: true, order: 4 }],
+  ["/schedules", { title: "Schedules", file: asset("workflow-sdk/schedules.html") }],
   ["/tables", { title: "Data", file: asset("postgres/tables.html"), menu: true, order: 5 }],
   ["/context", { title: "Context", file: asset("context/context.html"), menu: true, order: 6 }],
-  ["/keys", { title: "Connections", file: asset("keys/keys.html"), menu: true, order: 7 }],
-  ["/connect", { title: "Agents", file: asset("door/connect.html"), menu: true, order: 8 }],
-  ["/permissions", { title: "Permissions", file: asset("ledger/permissions.html"), menu: true, order: 9 }],
+  ["/keys", { title: "Connections", file: asset("keys/keys.html"), settings: 1 }],
+  ["/connect", { title: "Agents", file: asset("door/connect.html"), settings: 3 }],
+  ["/permissions", { title: "Spending and limits", file: asset("ledger/permissions.html"), settings: 2 }],
   // Not in the menu: Home's old address (an agent's show({ page: "needs" }) still lands on Home), Changes and People.
   ["/needs", { title: "Home", file: asset("overview/overview.html") }],
-  ["/changes", { title: "Changes", file: asset("changes/changes.html") }],
-  ["/people", { title: "People", file: asset("door/people.html") }],
+  ["/changes", { title: "Publishing", file: asset("changes/changes.html"), settings: 5 }],
+  ["/people", { title: "People", file: asset("door/people.html"), settings: 4 }],
 ])
 let appDocument: string | undefined
 /** Mermaid's script, for the view inside a chat, which reads it through the host (resources/read). */
 export const mermaidScript = () => get("mermaid.js").body.toString("utf8")
 export const renderApp = () => (appDocument ??= render(appPages, { app: true }))
 
-export const pages = () => {
+export const pages = (opts: { name?: string } = {}) => {
   let fb: Flowbound
   const all = new Map<string, Page>()
-  const web: Pages["render"] = (o) => render(all, { ...o, live: fb.live, url: fb.url, base: fb.base })
+  const web: Pages["render"] = (o) => render(all, { ...o, live: fb.live, url: fb.url, base: fb.base, name: opts.name ?? process.env.FLOWBOUND_NAME ?? "Flowbound" })
 
   const self = plugin({
     name: "pages",

@@ -107,9 +107,13 @@
   .drawer { @apply bg-sidebar m-0 h-dvh max-h-none w-[min(19rem,86vw)] max-w-none rounded-none border-0 border-r p-0 backdrop:bg-black/50; }
   .drawer > div { @apply flex h-full flex-col gap-3 overflow-y-auto px-3 pt-2 pb-4; }
   .skip { @apply bg-background fixed top-2 left-2 z-50 -translate-y-20 rounded-md border px-3 py-1.5 focus-visible:translate-y-0; }
-  .place { @apply bg-background text-muted-foreground inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-xs font-medium; }
-  .place::before { @apply bg-ok size-1.5 rounded-full content-['']; }
-  .place[data-place="local"]::before { @apply bg-warn; }
+  /* The badge by the company's name: Local in amber, Live in green, amber again while changes are not live. */
+  .place { @apply text-ok inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border border-current px-2 text-xs font-medium whitespace-nowrap no-underline hover:bg-accent max-lg:relative; }
+  .place:is([data-place="local"], [data-waiting]) { @apply text-warn; }
+  .place::after { @apply absolute -inset-y-3 inset-x-0 content-[''] lg:hidden; }
+  .menu .subs { @apply text-muted-foreground px-2 pb-1 pl-4 text-[0.8125rem] leading-6; }
+  .menu .subs a { @apply hover:text-foreground inline min-h-0 rounded-none p-0 underline decoration-foreground/20 underline-offset-4 hover:bg-transparent max-lg:leading-8; }
+  .menu .subs a[aria-current="page"] { @apply text-foreground bg-transparent decoration-foreground; }
   main { @apply min-w-0 outline-none; }
   .page { @apply mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-8; }
   .page [data-view], .page section[data-page] { @apply flex min-w-0 flex-col gap-6; }
@@ -128,7 +132,7 @@
   .path [aria-current] { @apply text-foreground font-medium; }
   /* Tabs under a page's top; the one shown is marked. */
   .tabs { @apply -mb-2 flex gap-1 overflow-x-auto border-b; }
-  .tabs a { @apply text-muted-foreground hover:text-foreground -mb-px inline-flex min-h-10 items-center border-b-2 border-transparent px-3 no-underline max-sm:min-h-11; }
+  .tabs a { @apply text-muted-foreground hover:text-foreground -mb-px inline-flex min-h-10 shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-3 no-underline max-sm:min-h-11; }
   .tabs a[aria-current] { @apply border-foreground text-foreground font-medium; }
   /* A plain line in a hairline box: Home's "Talk to Flowbound from your own agent". */
   .hint { @apply rounded-lg border px-3 py-2.5; }
@@ -353,6 +357,22 @@
   .trace .bar > i[data-tone="running"] { @apply bg-running; }
   .trace > .axis { @apply text-muted-foreground flex justify-between pt-1 text-[0.6875rem]/4 tabular-nums sm:ml-[calc(14rem+0.75rem)]; }
 
+  /* Settings › Connections: a row per key, its state, Add, and ⋯. A row just saved flashes green once. */
+  .krows { @apply flex max-w-3xl flex-col border-t; }
+  .krow { @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b py-2.5; }
+  .krow > div:first-child { @apply flex min-w-0 flex-1 basis-60 flex-col gap-0.5; }
+  .krow .actions { @apply flex-nowrap; }
+  .krow[data-flash] { animation: fb-flash 2.4s ease-out; }
+  /* Folded away until asked for: "How it works", the command to connect an agent. */
+  details.fold { @apply max-w-2xl rounded-lg border px-3 py-2; }
+  details.fold > summary { @apply flex min-h-8 cursor-pointer items-center font-medium max-sm:min-h-11; }
+  details.fold[open] > summary { @apply mb-2; }
+  details.fold > :not(summary) + * { @apply mt-2; }
+
+  /* Not there: one muted line and one way back. */
+  .gone { @apply flex flex-col items-start gap-3 py-4; }
+  .gone > p { @apply text-muted-foreground; }
+
   /* Forms: a name, the field, a line of help. */
   .field { @apply flex w-full flex-col gap-2; }
   .field > p { @apply text-muted-foreground; }
@@ -415,6 +435,7 @@
   .or { @apply text-muted-foreground flex items-center gap-3 text-xs before:flex-1 before:border-t before:content-[''] after:flex-1 after:border-t after:content-['']; }
 }
 @keyframes fb-pulse { 50% { opacity: 0.35; } }
+@keyframes fb-flash { from { background: color-mix(in srgb, var(--ok) 16%, transparent); } }
 @keyframes fb-spin { to { rotate: 360deg; } }
 @keyframes fb-in { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {

@@ -274,7 +274,7 @@ export const keys = () => {
       }
       return out
     },
-    pages: { "/keys": { title: "Connections", file: asset("keys/keys.html"), menu: true, order: 7 } },
+    pages: { "/keys": { title: "Connections", file: asset("keys/keys.html"), settings: 1 } },
     docs: asset("keys/keys.md"),
   })
 }

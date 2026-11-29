@@ -62,7 +62,8 @@ export type At = { params: Record<string, string>; url: URL; who: Who }
 export type Route = ((req: Request, at: At) => Response | Promise<Response>) & { open?: "token" | "all" }
 
 /** A page people see: one plain HTML file. `first`: it leads the menu and is where "/" lands. `order`: its place in the menu. `live`: only on a live Flowbound. */
-export type Page = { title: string; file: string; menu?: boolean; first?: boolean; order?: number; live?: boolean }
+/** A page: in the menu (`menu`, in `order`), or a section of Settings (`settings`: its place there), or reached by a link. */
+export type Page = { title: string; file: string; menu?: boolean; first?: boolean; order?: number; live?: boolean; settings?: number }
 
 /** Something that needs a person or is not right, said by the plug-in that knows it: the check-up and the home page show it. */
 export type Attention = {
