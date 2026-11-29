@@ -942,7 +942,27 @@ export const workflowSdk = (opts: { on?: Home; editor?: string; vercel?: string 
           const all = await Promise.all(Object.values(manifest.workflows).map(listed))
           const wrong = all.flatMap((w) => [...(w.problem ? [`workflows/${w.id}.ts is not ready: ${w.problem}`] : []), ...(w.diagramProblem ? [`workflows/${w.id}.ts: ${w.diagramProblem}`] : [])])
           if (i.check && wrong.length) throw new Refused(wrong.join("\n"), { code: "check" })
-          return all
+          // For the Workflows table: what starts each, its last run and what it spent this month.
+          const last = new Map((await q<Run>(`select distinct on (workflow) * from ${S}.runs order by workflow, id desc`)).map((r) => [r.workflow, r]))
+          const spent = new Map(
+            (await q("select scope->>'workflow' as w, coalesce(sum(cost_usd), 0)::float8 as usd from fb_ledger.calls where not from_memory and at >= date_trunc('month', now()) group by 1")).map((x: any) => [
+              x.w,
+              x.usd as number,
+            ]),
+          )
+          return Promise.all(
+            all.map(async (w) => {
+              const r = last.get(w.id)
+              const v = r ? await view(r) : undefined
+              const starts = lines().filter((l) => l.workflow === w.id)
+              return {
+                ...w,
+                starts: starts.map((l) => (l.kind === "schedule" ? `Every ${String(l.every).replace(/^./, (c) => c.toUpperCase())}` : `Webhook ${l.name}`)).join(", ") || "When asked",
+                lastRun: v ? { run: v.run, state: v.state, code: v.code, asks: !!v.asks, at: v.at, why: v.why, rows: v.rows } : null,
+                spentMonth: spent.get(w.id) ?? 0,
+              }
+            }),
+          )
         },
         print: (r: Listed[]) =>
           r.length

@@ -374,6 +374,31 @@
   .runs-bar .select { @apply h-8 w-auto max-sm:h-11 max-sm:min-w-0 max-sm:flex-1; }
   .table.runs td { @apply py-1.5 whitespace-nowrap; }
   .table .rid { @apply text-muted-foreground block font-mono text-[0.8125rem]; }
+  .table .badge { @apply ml-2 align-middle; }
+  .table th .sorter { @apply hover:text-foreground -ml-1 cursor-pointer rounded-sm px-1 max-sm:min-h-11; }
+  .toolbar .count { @apply text-muted-foreground tabular-nums; }
+  .tab-count { @apply bg-destructive ml-1.5 rounded-full px-1.5 text-xs leading-5 font-medium text-white tabular-nums; }
+  /* Context: the files beside the open one; on a phone a picker instead of the list. */
+  .ctx-split { @apply grid min-w-0 gap-6 sm:grid-cols-[13rem_minmax(0,1fr)]; }
+  .ctx-tree { @apply flex flex-col gap-px self-start max-sm:hidden sm:sticky sm:top-6; }
+  .ctx-tree .input { @apply mb-2 h-8; }
+  .ctx-tree a { @apply hover:bg-accent flex min-h-8 items-center truncate rounded-md px-2 no-underline; }
+  .ctx-tree a.in { @apply pl-6; }
+  .ctx-tree a[aria-current] { @apply bg-accent text-foreground; }
+  .ctx-folder { @apply text-muted-foreground mt-2 flex items-center gap-1.5 px-2 text-[0.8125rem]; }
+  .ctx-pick { @apply w-full sm:hidden; }
+  .ctx-reader { @apply flex min-w-0 flex-col gap-4; }
+
+  /* Home › Needs you: one short row each, a dot, the workflow and its question in one line, one action. */
+  .needrows { @apply flex flex-col border-t; }
+  .needrows a { @apply hover:bg-muted/60 -mx-2 flex min-h-12 items-center gap-3 rounded-md px-2 py-2 no-underline; }
+  .needrows .dot { @apply bg-destructive size-2 shrink-0 rounded-full; }
+  .needrows .dot[data-tone="warn"] { @apply bg-warn; }
+  .needrows .what { @apply flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3; }
+  .needrows .what b { @apply shrink-0 font-medium; }
+  .needrows .line { @apply text-muted-foreground min-w-0 truncate; }
+  .needrows .go { @apply text-muted-foreground flex shrink-0 items-center gap-0.5 text-[0.8125rem]; }
+  .needrows li { @apply border-b; }
   /* A run's facts: Status, Rows, Spent, Started, Duration, Run ID. */
   .runfacts { @apply grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-6 gap-y-3; }
   .runfacts > div { @apply flex min-w-0 flex-col gap-0.5; }

@@ -11,56 +11,98 @@ fb.page("/workflows", async (root, params) => {
     return [["/workflows", {}, "Workflows"], ...parts.map((p, i) => ["/workflows", { folder: parts.slice(0, i + 1).join("/") }, named(p)])]
   }
 
-  // ---- a folder: its folders first, then its workflows, as a drive shows them ----
-  if (!params.workflow) {
-    const all = await call("workflows")
-    const here = (params.folder || "").replace(/^\/+|\/+$/g, "")
-    const inside = (w, f) => w.folder === f || w.folder.startsWith(`${f}/`)
-    // Every folder that holds a workflow, and each folder above it.
-    const folders = [...new Set(all.flatMap((w) => (w.folder ? w.folder.split("/").map((_, i, p) => p.slice(0, i + 1).join("/")) : [])))].sort()
-    const kids = folders.filter((f) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "") === here)
-    const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`
-    const counted = (f) => {
-      const sub = folders.filter((x) => x.startsWith(`${f}/`) && x.split("/").length === f.split("/").length + 1).length
-      return [sub ? plural(sub, "folder") : "", plural(all.filter((w) => inside(w, f)).length, "workflow")].filter(Boolean).join(" · ")
-    }
-    const title = here ? named(here.split("/").pop()) : "Workflows"
-    const path = here ? ups(here) : null
-    const head = [path ? ui.path(path.slice(0, -1), path.at(-1)[2]) : null, ui.head({ title })]
-    if (here && !folders.includes(here)) return view.replaceChildren(...head.filter(Boolean), ui.empty({ title: "No folder here", text: "It was moved or emptied.", actions: [ui.link("/workflows", {}, "All workflows", { class: "btn", "data-variant": "outline" })] }))
-    if (!all.length)
-      return view.replaceChildren(...head.filter(Boolean), ui.empty({ title: "No workflows yet", text: "Ask your agent for a job, like finding the head of sales at each company in a list. It writes the workflow, and it shows here." }))
+  if (!params.workflow) return list()
 
-    const folderRow = (f) => h("li", {}, ui.link("/workflows", { folder: f }, [h("span", {}, ui.icon("folder"), named(f.split("/").pop())), h("span", { class: "line in" }, counted(f))]))
-    const workflowRow = (w, where) => h("li", {}, ui.link("/workflows", { workflow: w.id }, [h("span", {}, w.title), h("span", { class: "line" }, where ?? w.summary ?? "No summary yet.")]))
-    // Search looks in every folder, and says which folder each hit is in.
-    let typing
-    const q = h("input", { class: "input", type: "search", name: "q", placeholder: "Search all workflows", "aria-label": "Search all workflows", autocomplete: "off", value: params.q || "" })
-    q.addEventListener("input", () => (clearTimeout(typing), (typing = setTimeout(() => fb.stay({ q: q.value.trim() || null }), 250))))
+  /**
+   * Workflows as a sortable table: Name (with badges: Key missing, Needs a yes, Not ready), Folder, Starts, Last run,
+   * Spent this month. A folder filter (subfolders too), a Failing filter, and search (/ jumps to it).
+   */
+  async function list() {
+    const [all, keys] = await Promise.all([call("workflows"), fb.supports("keys") ? call("keys").catch(() => null) : null])
+    if (!all.length)
+      return view.replaceChildren(ui.head({ title: "Workflows" }), ui.empty({ title: "No workflows yet", text: "Ask your agent for a job, like finding the head of sales at each company in a list. It writes the workflow, and it shows here." }))
+    const missing = (w) => (keys?.connections || []).filter((c) => !c.hasKey && !c.without && c.cards.some((card) => (w.uses || []).includes(card))).length
+    const failing = (w) => !!w.problem || missing(w) > 0 || (w.lastRun && ((w.lastRun.state === "stopped" && w.lastRun.code !== "person") || (w.lastRun.state === "paused" && w.lastRun.code !== "cap")))
+    const folderOf = (w) => (w.folder ? w.folder.split("/").map(named).join(" / ") : "—")
+    const folders = [...new Set(all.flatMap((w) => (w.folder ? w.folder.split("/").map((_, i, p) => p.slice(0, i + 1).join("/")) : [])))].sort()
+    const here = folders.includes(params.folder) ? params.folder : ""
     const words = (params.q || "").toLowerCase().split(/\s+/).filter(Boolean)
-    const hits = words.length ? all.filter((w) => words.every((x) => `${w.title} ${w.id} ${w.summary || ""}`.toLowerCase().includes(x))) : null
-    const list = hits
-      ? hits.length
-        ? h("ul", { class: "rows files", role: "list" }, hits.map((w) => workflowRow(w, w.folder ? w.folder.split("/").map(named).join(" / ") : "Workflows")))
-        : ui.empty({ title: `No workflow has "${params.q}"`, actions: [h("button", { class: "btn", "data-variant": "outline", type: "button", onclick: () => fb.stay({ q: null }) }, "Show every workflow")] })
-      : h("ul", { class: "rows files", role: "list" }, kids.map(folderRow), all.filter((w) => w.folder === here).map((w) => workflowRow(w)))
-    return view.replaceChildren(...[...head, h("form", { class: "toolbar", role: "search", onsubmit: (e) => e.preventDefault() }, q), list].filter(Boolean))
+    let shown = all.filter((w) => (!here || w.folder === here || w.folder.startsWith(`${here}/`)) && (!params.failing || failing(w)) && words.every((x) => `${w.title} ${w.id} ${w.summary || ""} ${w.folder}`.toLowerCase().includes(x)))
+    // Every column sorts: tap a heading for A to Z, again for Z to A.
+    const COLS = [
+      ["name", "Name", (w) => w.title.toLowerCase()],
+      ["folder", "Folder", (w) => folderOf(w).toLowerCase()],
+      ["starts", "Starts", (w) => w.starts.toLowerCase()],
+      ["last", "Last run", (w) => (w.lastRun ? w.lastRun.at : "")],
+      ["spent", "Spent this month", (w) => w.spentMonth],
+    ]
+    const sort = COLS.find((c) => c[0] === params.sort) || COLS[0]
+    const dir = params.desc ? -1 : 1
+    shown = shown.sort((a, b) => (sort[2](a) > sort[2](b) ? dir : sort[2](a) < sort[2](b) ? -dir : 0))
+    const heading = ([key, label]) => {
+      const on = sort[0] === key
+      return h("th", { scope: "col", class: key === "spent" ? "text-right" : null, "aria-sort": on ? (params.desc ? "descending" : "ascending") : "none" },
+        h("button", { type: "button", class: "sorter", onclick: () => fb.stay({ sort: key === "name" && !(on && !params.desc) ? null : key, desc: on && !params.desc ? 1 : null }) }, label, on ? h("span", { "aria-hidden": "true" }, params.desc ? " ↓" : " ↑") : null))
+    }
+    const last = (r) => (r ? [ui.runState(r, true), h("span", { class: "text-muted-foreground" }, ` · ${fb.ago(r.at)}`)] : h("span", { class: "text-muted-foreground" }, "Never run"))
+    const row = (w) => {
+      const n = missing(w)
+      return h("tr", { class: "tap", onclick: (e) => e.target.closest("a") || fb.go("/workflows", { workflow: w.id }) },
+        h("td", {}, ui.link("/workflows", { workflow: w.id }, w.title, { class: "font-medium no-underline hover:underline" }),
+          n ? ui.badge(n === 1 ? "Key missing" : `${n} keys missing`, "bad") : null,
+          w.lastRun?.asks ? ui.badge("Needs a yes", "warn") : null,
+          w.problem ? ui.badge("Not ready", "warn") : null),
+        h("td", {}, folderOf(w)),
+        h("td", {}, w.starts),
+        h("td", {}, last(w.lastRun)),
+        h("td", { class: "num text-right" }, w.spentMonth ? fb.money(w.spentMonth) : "$0"))
+    }
+    let typing
+    const q = h("input", { class: "input", type: "search", name: "q", placeholder: "Search workflows (/)", "aria-label": "Search workflows", autocomplete: "off", value: params.q || "" })
+    q.addEventListener("input", () => (clearTimeout(typing), (typing = setTimeout(() => fb.stay({ q: q.value.trim() || null }), 250))))
+    const nFailing = all.filter(failing).length
+    const failBtn = h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button", "aria-pressed": params.failing ? "true" : "false", onclick: () => fb.stay({ failing: params.failing ? null : 1 }) }, "Failing", h("span", { class: "count" }, String(nFailing)))
+    const folderPick = folders.length
+      ? h("select", { class: "select", name: "folder", "aria-label": "Folder", onchange: (e) => fb.stay({ folder: e.target.value || null }) }, h("option", { value: "" }, "All folders"), folders.map((f) => h("option", { value: f, selected: f === here }, f.split("/").map(named).join(" / "))))
+      : null
+    if (!fb.embedded) {
+      // "/" jumps to search, as in Revbound, unless something is being typed already.
+      onkeydown = (e) => e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && document.querySelector('section:not([hidden]) input[name="q"]') && (e.preventDefault(), document.querySelector('section:not([hidden]) input[name="q"]').focus())
+    }
+    view.replaceChildren(...[
+      ui.head({ title: "Workflows" }),
+      h("div", { class: "toolbar runs-bar", role: "search" }, q, failBtn, folderPick),
+      shown.length
+        ? h("div", { class: "table-container", tabindex: "0", role: "region", "aria-label": "Workflows" },
+            h("table", { class: "table runs" }, h("thead", {}, h("tr", {}, COLS.map(heading))), h("tbody", {}, shown.map(row))))
+        : h("div", { class: "gone" }, h("p", {}, "No workflow matches."), h("button", { class: "btn", "data-variant": "outline", type: "button", onclick: () => fb.stay({ q: null, failing: null, folder: null }) }, "Show every workflow")),
+    ].filter(Boolean))
+    if (all.some((w) => w.lastRun?.state === "running")) fb.poll(5000)
   }
 
   // ---- one workflow: where it is, what it does, what starts it; then Diagram, Code, Runs and Data ----
   const compact = fb.compact()
   const w = await call("workflow", { id: params.workflow, includeCode: true })
-  const tabs = ["Diagram", "Code", "Runs", "Data"]
-  const tab = tabs.find((t) => t.toLowerCase() === params.tab) ?? (w.diagram ? "Diagram" : "Code")
+  // Diagram first, then its runs, its data and the keys it uses. The code is in ⋯ (View code), as a tab of its own.
+  const tabs = ["Diagram", "Runs", "Data", "Connections"]
+  const tab = params.tab === "code" ? "Code" : (tabs.find((t) => t.toLowerCase() === params.tab) ?? "Diagram")
   const path = ups(w.folder)
+  const keys = fb.supports("keys") ? await call("keys").catch(() => null) : null
+  const mine = (keys?.connections || []).filter((c) => c.cards.some((card) => (w.uses || []).includes(card)))
+  const missing = mine.filter((c) => !c.hasKey && !c.without).length
 
-  const actions = []
-  if (w.open?.editor && fb.supports("open-file") && fb.can("member")) {
-    const b = h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button" }, "Open in editor", ui.icon("arrow-up-right"))
-    b.onclick = () => fb.act(b, async () => fb.say(`Opened ${w.file} in ${(await call("open-file", { id: w.id })).with}.`))
-    actions.push(b)
+  const more = compact ? null : h("button", { class: "btn", "data-variant": "outline", "data-size": "icon-sm", type: "button", "aria-label": "More" }, ui.icon("ellipsis"))
+  if (more) {
+    const items = [{ label: "View code", run: () => fb.stay({ tab: "code", page: null, q: null }) }]
+    if (w.open?.editor && fb.supports("open-file") && fb.can("member"))
+      items.push({ label: "Open in editor", run: (b) => fb.act(b, async () => fb.say(`Opened ${w.file} in ${(await call("open-file", { id: w.id })).with}.`)) })
+    if (w.open?.ui) items.push(h("a", { role: "menuitem", href: w.open.ui, target: "_blank", rel: "noreferrer" }, "Technical trace", ui.icon("arrow-up-right")))
+    ui.menu(more, items)
   }
-  if (w.open?.ui) actions.push(h("a", { class: "btn", "data-variant": "outline", "data-size": "sm", href: w.open.ui, target: "_blank", rel: "noreferrer" }, "Open in workflow UI", ui.icon("arrow-up-right")))
+  const actions = [more]
+  /** The tabs, with a red count of missing keys on Connections. */
+  const tabBar = ui.tabs(tabs, tab, "tab")
+  if (missing) tabBar.lastElementChild.append(h("span", { class: "tab-count", "aria-label": `${missing} missing` }, String(missing)))
 
   // What starts it: its schedule and the next time, or its webhook's address. Always also when asked.
   const copy = (text) => {
@@ -90,7 +132,7 @@ fb.page("/workflows", async (root, params) => {
     w.problem ? ui.note(`This workflow is not ready: ${w.problem}.`, "warn") : null,
     w.waitingYes && w.starts.some((s) => s.kind === "schedule") ? ui.note("A yes waits for this workflow on Home, so its schedule skips its next run until it is answered.", "warn") : null,
     starts,
-    ui.tabs(tabs, tab, "tab"),
+    tabBar,
     body,
   ].filter(Boolean))
 
@@ -136,21 +178,23 @@ fb.page("/workflows", async (root, params) => {
   }
 
   if (tab === "Runs") {
-    // The Runs list, for this workflow only: each run by its day, with its state; 50 at a time.
-    const page = Math.max(1, Math.floor(Number(params.page)) || 1)
-    const got = await call("runs", { workflow: w.id, offset: (page - 1) * 50, limit: 51 })
-    const runs = got.slice(0, 50)
-    if (!runs.length && page === 1) return body.append(h("p", { class: "text-muted-foreground" }, "No runs yet. Ask your agent to try it on a few rows."))
-    const day = (at) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) })
-    const turn = (label, to, off) => h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button", disabled: off, onclick: () => fb.stay({ page: to > 1 ? to : null }) }, label)
+    // The Runs table, for this workflow only.
+    body.append(...(await ui.runs({ workflow: w.id, none: "No runs yet. Ask your agent to try it on a few rows." })))
+    return
+  }
+
+  if (tab === "Connections") {
+    // The keys this workflow reaches, through the cards it uses: Set or Missing, and the way to add one.
+    if (!mine.length) return body.append(h("p", { class: "text-muted-foreground" }, "It uses no key."))
     body.append(
-      h("ul", { class: "rows sm:grid-cols-[minmax(0,1fr)_auto]", role: "list" },
-        runs.map((r) => h("li", {}, ui.link("/runs", { run: r.run }, [
-          h("span", { title: new Date(r.at).toLocaleString() }, day(r.at)),
-          h("span", { class: "meta" }, h("span", { "data-live": `state${r.run}` }, ui.runState(r))),
-        ])))),
-      page > 1 || got.length > 50 ? h("div", { class: "pager" }, h("p", { class: "num" }, `Page ${fb.num(page)}`), h("div", { class: "actions" }, turn("Previous", page - 1, page <= 1), turn("Next", page + 1, got.length <= 50))) : null)
-    if (runs.some((r) => r.state === "running")) fb.poll(3000)
+      h("ul", { class: "krows", role: "list", "aria-label": "Connections" },
+        mine.map((c) =>
+          h("li", { class: "krow" },
+            h("div", {}, h("div", { class: "font-medium" }, c.label), h("p", { class: "sub" }, h("code", {}, c.name))),
+            h("div", { class: "actions" },
+              c.hasKey ? ui.status("done", "Set") : c.without ? ui.status("idle", "Not needed here") : ui.status("failed", "Missing", "bad"),
+              !c.hasKey && !c.without && !fb.embedded ? ui.link("/keys", {}, "Add", { class: "btn", "data-variant": "outline", "data-size": "sm" }) : null)))),
+      h("p", { class: "sub" }, "Keys are added and changed in Settings › Connections."))
     return
   }
 

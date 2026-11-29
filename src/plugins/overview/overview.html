@@ -17,42 +17,31 @@ const home = async (root) => {
 
   const hint = h("p", { class: "hint" }, "Talk to Flowbound from your own agent: Claude, ChatGPT, Claude Code, Codex. ", ui.link("/connect", {}, "Connect one", { class: "link" }))
 
-  /** A yes that waits: its question, said to the agent, never a button here. Open run is the only way on. */
-  const yes = (n) =>
-    h("section", { class: "decision", "data-tone": "warn", "aria-label": "Waits for a yes" },
-      h("p", { class: "sub" }, `Waits for a yes${n.at ? ` · ${fb.ago(n.at)}` : ""}`),
-      h("p", { class: "font-medium" }, n.what),
-      h("p", { class: "text-muted-foreground" }, "Tell your agent yes, and it passes it on."),
-      h("div", { class: "actions" }, ui.link(n.page, n.params || {}, "Open run", { class: "btn", "data-variant": "outline", "data-size": "sm" })))
-  /** Anything else that needs a person: what is the matter, and the way to it. */
-  const other = (n) => {
-    const [state, tone] = n.when === "soon" ? ["Soon", "warn"] : ["Blocked", "bad"]
-    const parts = n.name
-      ? [h("span", {}, n.name), h("span", { class: "meta" }, h("span", { class: "sm:text-muted-foreground!" }, n.why), h("span", {}, ui.status(state.toLowerCase(), state, tone)))]
-      : [h("span", { class: "whitespace-normal" }, n.what), h("span", { class: "meta" }, h("span", {}), h("span", {}, ui.status(state.toLowerCase(), state, tone)))]
+  /** Needs you: one short row each, a dot, the workflow, the question in one line, and one action. A yes opens the
+      run's page, which asks it on top; anything else leads where it is fixed. */
+  const one = (n) => {
+    const action = n.yes ? "Open" : n.page === "/keys" ? "Add key" : "Open"
+    const asked = n.yes ? runs.find((r) => r.run === n.yes.run) : null
+    const [who, what] = asked ? [asked.title, n.what] : n.name ? [n.name, n.why] : /^([^,:]+), run \d+: (.*)$/.test(n.what) ? n.what.match(/^([^,:]+), run \d+: (.*)$/).slice(1) : [null, n.what]
+    const parts = [
+      h("span", { class: "dot", "data-tone": n.yes || n.when === "soon" ? "warn" : "bad", "aria-hidden": "true" }),
+      h("span", { class: "what" }, who ? h("b", {}, who) : null, h("span", { class: "line", title: what }, what)),
+      h("span", { class: "go" }, action, ui.icon("chevron-right")),
+    ]
     return h("li", {}, n.page ? ui.link(n.page, n.params || {}, parts) : h("a", {}, parts))
   }
-  const attention = needs.length
-    ? [
-        ...needs.filter((n) => n.yes).map(yes),
-        needs.some((n) => !n.yes) ? h("ul", { class: "rows sm:grid-cols-[minmax(8rem,1fr)_minmax(0,2fr)_auto]", role: "list" }, needs.filter((n) => !n.yes).map(other)) : null,
-      ]
-    : [h("p", { class: "text-muted-foreground" }, "Nothing needs you right now.")]
+  const attention = needs.length ? [h("ul", { class: "needrows", role: "list" }, needs.map(one))] : [h("p", { class: "text-muted-foreground" }, "Nothing needs you right now.")]
 
-  const runState = (r) => {
-    if (r.asks) return ui.status("waiting", "Waiting for a yes", "warn")
-    if (r.state === "running") return ui.status("running", `Running · ${fb.num(r.rows.done)} of ${fb.num(r.rows.of)}`)
-    return ui.status(r.state)
-  }
-  // What ran and what runs now: a run that waits for a yes is already under Needs attention.
-  const ran = runs.filter((r) => r.started && !r.asks)
-  const recent = ran.length
-    ? h("ul", { class: "rows sm:grid-cols-[minmax(0,1fr)_auto_auto]", role: "list" },
-        ran.slice(0, 5).map((r) => h("li", {}, ui.link("/runs", { run: r.run }, [
-          h("span", {}, r.title),
-          h("span", { class: "meta" }, h("span", {}, runState(r)), h("span", { class: "text-muted-foreground" }, r.started ? fb.ago(r.started) : "")),
-        ]))))
-    : h("p", { class: "text-muted-foreground" }, "No runs yet.")
+  // What runs now, and what ran: a run that waits for a yes is already under Needs you.
+  const runRows = (list, when) =>
+    h("ul", { class: "rows sm:grid-cols-[minmax(0,1fr)_auto_auto]", role: "list" },
+      list.map((r) => h("li", {}, ui.link("/runs", { run: r.run }, [
+        h("span", {}, r.title),
+        h("span", { class: "meta" }, h("span", {}, ui.runState(r)), h("span", { class: "text-muted-foreground" }, when(r))),
+      ]))))
+  const running = runs.filter((r) => r.state === "running")
+  const ran = runs.filter((r) => r.started && !r.asks && r.state !== "running")
+  const recent = ran.length ? runRows(ran.slice(0, 5), (r) => fb.ago(r.started)) : h("p", { class: "text-muted-foreground" }, "No runs yet.")
 
   const spend = () => {
     if (!perms) return null
@@ -80,7 +69,8 @@ const home = async (root) => {
     ui.head({ title: "Home" }),
     hint,
     firstDay ? [h("h2", {}, "Get started"), checklist()] : null,
-    !firstDay || needs.length ? h("section", { class: "flex flex-col gap-3", "aria-labelledby": "needs-title", "data-live": "needs" }, h("h2", { id: "needs-title" }, "Needs attention"), attention) : null,
+    !firstDay || needs.length ? h("section", { class: "flex flex-col gap-3", "aria-labelledby": "needs-title", "data-live": "needs" }, h("h2", { id: "needs-title" }, "Needs you"), attention) : null,
+    running.length ? h("section", { class: "flex flex-col gap-3", "aria-labelledby": "running-title", "data-live": "running" }, h("h2", { id: "running-title" }, "Running now"), runRows(running, (r) => r.took || "")) : null,
     h("section", { class: "flex flex-col gap-3", "aria-labelledby": "recent-title", "data-live": "recent" }, h("h2", { id: "recent-title" }, "Recent runs"), recent),
     !firstDay ? h("section", { class: "flex flex-col gap-3", "data-live": "spend" }, spend()) : null,
   ].flat().filter(Boolean))
