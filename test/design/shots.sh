@@ -21,8 +21,8 @@ tables|$FULL/tables
 table-results|$FULL/tables?table=sales_heads
 table-10000|$FULL/tables?table=company_list
 workflows|$FULL/workflows
-workflow|$FULL/workflows?workflow=find-sales-heads
-workflow-no-summary|$FULL/workflows?workflow=score-accounts
+workflow|$FULL/workflows?workflow=TAM-mapping/find-sales-heads
+workflow-no-summary|$FULL/workflows?workflow=TAM-mapping/score-accounts
 keys|$FULL/keys
 permissions|$FULL/permissions
 empty-runs|$EMPTY/runs
