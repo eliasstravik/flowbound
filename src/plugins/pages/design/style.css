@@ -244,6 +244,69 @@
     .fill :is(th, td):nth-child(2) { @apply pl-4; }
     .fill :is(th, td):last-child { @apply pr-4 sm:pr-6 lg:pr-8; }
   }
+  /* The Data table: a slim toolbar, then one long scroll with # and the name column pinned and the header kept on top,
+     36px single-line rows with hairlines between cells, and the count underneath. Revbound's grid, measure for measure. */
+  .grid-bar { @apply gap-2; container-type: inline-size; }
+  .grid-bar .table-pick { @apply h-8 w-auto max-w-56 font-mono max-sm:h-11 max-sm:w-full max-sm:max-w-none max-sm:basis-full; }
+  .grid-bar .input[type="search"] { @apply h-8 max-w-60 min-w-30 flex-[1_1_9rem] max-sm:h-11 max-sm:max-w-none; }
+  .grid-bar .count { @apply text-muted-foreground tabular-nums; }
+  .grid-actions { @apply ml-auto flex items-center gap-2; }
+  .grid-bar .cramped, .menu-list .cramped { @apply sm:hidden; }
+  .grid-bar .roomy { @apply max-sm:hidden; }
+  .chip { @apply bg-muted inline-flex min-h-7 items-center gap-1 rounded-full pr-1 pl-2.5 text-[0.8125rem] whitespace-nowrap max-sm:min-h-11; }
+  .chip button { @apply text-muted-foreground hover:bg-accent hover:text-foreground inline-flex size-6 cursor-pointer items-center justify-center rounded-full max-sm:size-11 [&_svg]:size-3.5; }
+  .pop { @apply bg-popover text-popover-foreground fixed m-0 max-h-[min(26rem,calc(100dvh-1.5rem))] overflow-auto rounded-lg border-0 p-0 shadow-lg ring-1 ring-foreground/10; inset: auto; }
+  .filter-pop { @apply flex-col gap-2 p-3 [&:popover-open]:flex; }
+  .filter-pop :is(.select, .input) { @apply w-full max-sm:h-11; }
+  .cols-pop { @apply flex-col [&:popover-open]:flex; }
+  .cols-pop > header { @apply flex flex-col px-3.5 pt-3.5 pb-2; }
+  .cols-pop > .input { @apply mx-2.5 mb-2.5 w-auto; }
+  .cols-list { @apply flex min-h-0 flex-col overflow-y-auto overscroll-contain border-t p-1.5; }
+  .cols-list label { @apply hover:bg-accent flex min-h-8.5 cursor-pointer items-center gap-2.5 rounded-md px-2 max-sm:min-h-11; }
+  .cols-list input { @apply accent-foreground size-3.75 shrink-0; }
+  .cols-list > p { @apply py-6 text-center; }
+  .cols-pop > footer { @apply flex items-center justify-between gap-3 border-t p-2.5; }
+  .menu-list { @apply flex-col p-1 [&:popover-open]:flex; }
+  .menu-list > :is(a, button) { @apply hover:bg-accent flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-left no-underline disabled:pointer-events-none disabled:opacity-50 max-sm:min-h-11; }
+  .grid-pane { @apply relative grid min-h-0 min-w-0 flex-1 gap-3; }
+  .grid-pane.open { @apply sm:grid-cols-[minmax(0,1fr)_20rem]; }
+  .grid-scroll { @apply -mx-4 min-h-96 overflow-auto border-y outline-none sm:-mx-6 sm:min-h-0 lg:-mx-8; }
+  .grid-pane.open .grid-scroll { @apply sm:mr-0; }
+  .data-grid { @apply table-fixed border-separate border-spacing-0 tabular-nums; min-width: 100%; }
+  .data-grid :is(th, td) { @apply bg-background h-9 truncate border-r border-b px-2.5 py-1.5 text-left font-normal whitespace-nowrap; }
+  .data-grid thead th { @apply bg-muted text-muted-foreground sticky top-0 z-10 font-medium; }
+  .data-grid thead th button { @apply hover:text-foreground w-full cursor-pointer truncate text-left; }
+  .data-grid .num { @apply text-muted-foreground sticky left-0 z-[5] text-right; }
+  .data-grid .pinned { @apply sticky left-14 z-[5] shadow-[inset_-1px_0_0_var(--input)]; }
+  .data-grid thead :is(.num, .pinned) { @apply z-20; }
+  .data-grid td { @apply cursor-default; }
+  .data-grid td:hover, .data-grid td[aria-selected] { @apply bg-muted; }
+  .data-grid td:focus, .data-grid td[aria-selected] { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .data-grid .spacer td { @apply h-auto border-0 p-0; }
+  .data-grid .none, .data-grid .more { @apply text-muted-foreground; }
+  .grid-foot { @apply text-muted-foreground flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem]; }
+  .grid-said { @apply min-w-0 truncate; }
+  .grid-trouble { @apply text-destructive; }
+  /* A cell's side panel: beside the table, the whole screen on a phone. */
+  .cell-panel { @apply bg-background flex min-w-0 flex-col gap-3 overflow-y-auto rounded-lg border p-4 max-sm:fixed max-sm:inset-0 max-sm:z-40 max-sm:rounded-none max-sm:border-0; }
+  .cell-panel > header { @apply flex flex-col gap-0.5; }
+  .cell-panel h2 { @apply text-base; }
+  .cell-panel .about { @apply flex flex-col gap-2; }
+  .cell-panel .facts { @apply grid-cols-[6.5rem_minmax(0,1fr)]; }
+  .cell-panel .facts > div { @apply min-h-8 py-1.5; }
+  .cell-panel .facts dd { @apply justify-self-start text-left; }
+  .cell-panel pre { @apply max-h-72 text-xs; }
+  .cell-panel > footer { @apply mt-auto flex flex-wrap justify-end gap-2 pt-1; }
+  .tidy { @apply flex flex-col gap-1; }
+  ol.tidy { @apply list-decimal pl-5; }
+  dl.tidy dt { @apply text-muted-foreground pt-1 text-[0.8125rem]; }
+  .chat-table { @apply overflow-x-auto; }
+  .chat-table td { @apply max-w-48 truncate; }
+  @media (min-height: 36rem) {
+    .page:has(section:not([hidden]) .grid-pane) { @apply h-dvh max-w-none pb-4 max-lg:h-[calc(100dvh-3.5rem)]; }
+    .page:has(.grid-pane) :is(section:not([hidden]), section:not([hidden]) > [data-view]) { @apply min-h-0 flex-1 gap-4; }
+    .page:has(.grid-pane) section:not([hidden]) > [data-view] > .flex-col:has(.grid-pane) { @apply min-h-0 flex-1; }
+  }
   .pager { @apply text-muted-foreground flex flex-wrap items-center justify-between gap-3; }
   .toolbar { @apply flex flex-wrap items-center gap-2; }
   .toolbar .input { @apply w-full sm:w-64; }

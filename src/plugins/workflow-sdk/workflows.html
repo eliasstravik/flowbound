@@ -159,14 +159,15 @@ fb.page("/workflows", async (root, params) => {
     if (!w.into) return body.append(h("p", { class: "text-muted-foreground" }, "It names no results table yet."))
     const fills = ui.link("/tables", { table: w.into }, w.into, { class: "link font-mono" })
     body.append(h("p", { class: "text-muted-foreground" }, w.from ? ["Reads ", ui.link("/tables", { table: w.from }, w.from, { class: "link font-mono" }), " · fills ", fills] : ["Fills ", fills]))
-    const size = compact ? 5 : 50
-    const page = Math.max(1, Math.floor(Number(params.page)) || 1)
-    const [t, d] = await Promise.all([
-      call("table", { name: w.into, limit: size, offset: (page - 1) * size, search: params.q || undefined, sort: params.sort || undefined, desc: params.desc ? true : undefined }).catch(() => null),
-      fb.supports("data") ? call("data").catch(() => null) : null,
-    ])
-    if (!t) return body.append(h("p", { class: "text-muted-foreground" }, "No rows yet. Its results land here once it runs."))
-    body.append(...ui.grid(t, { page, size, open: d?.open, none: "No rows yet. Its results land here once it runs." }))
+    const none = "No rows yet. Its results land here once it runs."
+    const d = fb.supports("data") ? await call("data").catch(() => null) : null
+    const mine = [w.into, w.from].filter(Boolean)
+    const name = mine.includes(params.table) ? params.table : w.into
+    try {
+      body.append(...(compact ? await ui.chatTable(name) : await ui.grid({ name, tables: mine.map((n) => ({ name: n, group: n === w.into ? "Fills" : "Reads" })), label: name, open: d?.open, none })))
+    } catch {
+      body.append(h("p", { class: "text-muted-foreground" }, none))
+    }
     return
   }
 
