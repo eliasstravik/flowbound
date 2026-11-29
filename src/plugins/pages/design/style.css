@@ -97,23 +97,21 @@
   .menu { @apply flex flex-col gap-px; }
   .menu a { @apply text-muted-foreground hover:bg-accent hover:text-foreground flex min-h-8 items-center rounded-md px-2 no-underline max-lg:min-h-11; }
   .menu a[aria-current="page"] { @apply bg-accent text-foreground; }
-  /* Under a line: where you set things up. Home's count of what needs attention; the changes not live yet. */
   .menu .sep { @apply my-2 border-t; }
   .menu .count { @apply bg-foreground text-background ml-auto rounded-full px-1.5 text-xs leading-5 font-medium tabular-nums; }
-  .menu .publish { @apply text-muted-foreground mt-3 flex min-h-8 items-center rounded-md px-2 text-xs no-underline hover:text-foreground max-lg:min-h-11; }
-  .menu .publish u { @apply ml-1 underline-offset-4; }
   .me { @apply text-muted-foreground mt-auto flex items-center justify-between gap-2 px-2 pt-2; }
   .me > span { @apply truncate; }
   .drawer { @apply bg-sidebar m-0 h-dvh max-h-none w-[min(19rem,86vw)] max-w-none rounded-none border-0 border-r p-0 backdrop:bg-black/50; }
   .drawer > div { @apply flex h-full flex-col gap-3 overflow-y-auto px-3 pt-2 pb-4; }
   .skip { @apply bg-background fixed top-2 left-2 z-50 -translate-y-20 rounded-md border px-3 py-1.5 focus-visible:translate-y-0; }
   /* The badge by the company's name: Local in amber, Live in green, amber again while changes are not live. */
-  .place { @apply text-ok inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border border-current px-2 text-xs font-medium whitespace-nowrap no-underline hover:bg-accent max-lg:relative; }
+  .place { @apply text-ok inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-current px-2 text-[0.8125rem] font-medium whitespace-nowrap no-underline hover:bg-accent max-lg:relative; }
   .place:is([data-place="local"], [data-waiting]) { @apply text-warn; }
   .place::after { @apply absolute -inset-y-3 inset-x-0 content-[''] lg:hidden; }
   .menu .subs { @apply text-muted-foreground px-2 pb-1 pl-4 text-[0.8125rem] leading-6; }
   .menu .subs a { @apply hover:text-foreground inline min-h-0 rounded-none p-0 underline decoration-foreground/20 underline-offset-4 hover:bg-transparent max-lg:leading-8; }
   .menu .subs a[aria-current="page"] { @apply text-foreground bg-transparent decoration-foreground; }
+  .menu .subs a:not([hidden]) ~ a:not([hidden])::before { @apply text-muted-foreground inline-block px-1.5 no-underline content-["·"]; }
   main { @apply min-w-0 outline-none; }
   .page { @apply mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-8; }
   .page [data-view], .page section[data-page] { @apply flex min-w-0 flex-col gap-6; }
@@ -125,7 +123,9 @@
   .crumb { @apply text-muted-foreground hover:text-foreground -ml-1 inline-flex min-h-8 w-fit items-center gap-1 rounded-md pr-2 pl-1 no-underline max-sm:min-h-11; }
   .title { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
   .actions { @apply flex flex-wrap items-center gap-2; }
-  .sub { @apply text-muted-foreground text-xs; }
+  /* A quiet line: never under 13px. */
+  .sub { @apply text-muted-foreground text-[0.8125rem]; }
+  .badge { @apply text-[0.8125rem]; }
   /* Where you are, as a path back up: Workflows / TAM mapping / Find sales heads. */
   .path { @apply text-muted-foreground -mb-3 flex flex-wrap items-center gap-x-1.5 gap-y-0.5; }
   .path a { @apply hover:text-foreground decoration-foreground/30 inline-flex min-h-8 items-center underline underline-offset-4 max-sm:min-h-11; }
@@ -146,17 +146,6 @@
   .files a > :first-child svg { @apply text-muted-foreground; }
   .files .line { @apply text-muted-foreground w-full truncate; }
   .files .line.in { @apply pl-6; }
-  /* Data: the table list beside the grid. On a phone the open table's name on top; tap it for the list. */
-  .dsplit { @apply grid min-w-0 grid-cols-1 gap-5 md:grid-cols-[13rem_minmax(0,1fr)]; }
-  .dsplit > div { @apply flex min-w-0 flex-col gap-4; }
-  .dsplit .table-container { @apply mx-0 px-0; }
-  .tpick { @apply w-fit font-mono md:hidden; }
-  .tlist { @apply flex flex-col gap-px max-md:rounded-lg max-md:border max-md:p-1 max-md:[&:not([data-open])]:hidden md:sticky md:top-6 md:self-start; }
-  .tlist > h2 { @apply text-muted-foreground mx-2 mt-2 mb-0.5 text-xs font-normal first:mt-0; }
-  .tlist a { @apply hover:bg-accent flex min-h-9 items-center gap-2 rounded-md px-2 no-underline max-md:min-h-11; }
-  .tlist a > :first-child { @apply min-w-0 flex-1 truncate font-mono text-[0.92em]; }
-  .tlist a > :last-child { @apply text-muted-foreground text-xs tabular-nums; }
-  .tlist a[aria-current] { @apply bg-accent; }
   /* A file of context, read: Markdown drawn as a page of text. */
   .prose { @apply flex max-w-2xl min-w-0 flex-col gap-3 text-sm/6 wrap-anywhere; }
   .prose h1 { @apply text-lg; }
@@ -233,8 +222,6 @@
   .table td.none, .table td.none button { @apply text-muted-foreground; }
   .table td > button { @apply decoration-foreground/25 hover:decoration-foreground max-w-[36ch] cursor-pointer truncate rounded-sm text-left underline decoration-dotted underline-offset-4; }
   .table .wrap { @apply whitespace-normal; }
-  /* Under an answer: where it came from, how old it is, what it cost. */
-  .table td > .src { @apply text-muted-foreground block max-w-[36ch] truncate text-[0.6875rem]/4; }
   /* A table that fills the window (class "fill"): its header and its first column stay put and the rest scrolls under
      them. Not on a screen too short for it (a phone on its side), where the page scrolls as usual. */
   @media (min-height: 36rem) {
@@ -355,7 +342,7 @@
   .trace .bar > i { @apply bg-ok absolute inset-y-0.5 min-w-1 rounded-sm; left: var(--l); width: var(--w); }
   .trace .bar > i[data-tone="bad"] { @apply bg-destructive; }
   .trace .bar > i[data-tone="running"] { @apply bg-running; }
-  .trace > .axis { @apply text-muted-foreground flex justify-between pt-1 text-[0.6875rem]/4 tabular-nums sm:ml-[calc(14rem+0.75rem)]; }
+  .trace > .axis { @apply text-muted-foreground flex justify-between pt-1 text-[0.8125rem]/4 tabular-nums sm:ml-[calc(14rem+0.75rem)]; }
 
   /* Settings › Connections: a row per key, its state, Add, and ⋯. A row just saved flashes green once. */
   .krows { @apply flex max-w-3xl flex-col border-t; }
@@ -468,7 +455,7 @@
   /* Sign-in and "Allow an app": one narrow column in the middle of a white page. */
   .door { @apply mx-auto flex min-h-dvh w-full max-w-xs flex-col justify-center gap-5 px-4 py-10; }
   .door form { @apply flex flex-col gap-4; }
-  .or { @apply text-muted-foreground flex items-center gap-3 text-xs before:flex-1 before:border-t before:content-[''] after:flex-1 after:border-t after:content-['']; }
+  .or { @apply text-muted-foreground flex items-center gap-3 text-[0.8125rem] before:flex-1 before:border-t before:content-[''] after:flex-1 after:border-t after:content-['']; }
 }
 @keyframes fb-pulse { 50% { opacity: 0.35; } }
 @keyframes fb-flash { from { background: color-mix(in srgb, var(--ok) 16%, transparent); } }

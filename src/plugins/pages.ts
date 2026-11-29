@@ -1,5 +1,6 @@
-// The page: what people see, on a phone or a desktop. The menu: Home, Workflows, Runs, Schedules, Data, Context, then
-// Connections, Agents and Permissions after a line; Changes is reached from "N changes not live" under the menu.
+// The page: what people see, on a phone or a desktop. The menu: Home, Workflows, Runs, Data, Context, then Settings
+// after a line, with its sections (Connections, Spending and limits, Agents, People, Publishing). The badge by the name
+// says Local or Live and how many changes are not live; it leads to Publishing.
 // Each is one plain HTML file. How they look is one style sheet and one script, built once when Flowbound itself is
 // built (scripts/build-pages.mjs).
 import fs from "node:fs"
@@ -104,7 +105,7 @@ const render = (
     sections.length
       ? `<hr class="sep"><a href="${base}${sections[0]![0]}" data-go="${sections[0]![0]}" data-settings${inSettings ? ' aria-current="page"' : ""}>Settings</a><p class="subs">${sections
           .map(([p, x]) => `<a href="${base}${p}" data-go="${p}"${p === path ? ' aria-current="page"' : ""}>${esc(x.title)}</a>`)
-          .join('<span aria-hidden="true"> · </span>')}</p>`
+          .join("")}</p>`
       : "",
   ].join("")
   const changes = ""
@@ -210,7 +211,7 @@ export const pages = (opts: { name?: string } = {}) => {
       return { list: () => [...all].map(([path, p]) => ({ path, title: p.title })), render: web, head: (title) => head(fb.base, title) } satisfies Pages
     },
     docs: `## The page, for people
-People read, find their way, understand, and see what needs them, on a phone or a desktop. The page is at the address \`flowbound dev\` prints (http://localhost:4111). The menu: \`/home\` (Home: what needs attention, such as a yes that waits or a missing key, recent runs, this month's spend, and a Get started list on a first day), \`/workflows\` (workflows in their folders; each with the Mermaid diagram you wrote, its code, runs and data), \`/runs\` (what ran, what failed and why), \`/schedules\` (every schedule and webhook), \`/tables\` (Data: every table in the folders of its workflows, each bought answer with its source, age and cost, and Flowbound's own tables), \`/context\` (the files in context/, to read), \`/keys\` (Connections: each a name and a key, typed only there), \`/connect\` (Agents: how to connect one, and the connected ones), \`/permissions\` (the mode and caps; live, a People tab for Admins and Owners). \`/changes\` (saved changes not live yet, with their checks; ask the agent to publish) is reached from "N changes not live · See them" under the menu.
+People read, find their way, understand, and see what needs them, on a phone or a desktop. The page is at the address \`flowbound dev\` prints (http://localhost:4111). The menu: \`/home\` (Home: Needs you, one short row each, such as a yes that waits or a missing key; what runs now; recent runs; this month's spend; and a Get started list on a first day), \`/workflows\` (a sortable table of workflows with what starts each, its last run and this month's spend; each workflow with the Mermaid diagram you wrote, its runs, its data and the keys it uses), \`/runs\` (a table of runs with filters: what ran, what failed and why), \`/tables\` (Data: one table at a time, searched, filtered and sorted, any cell tapped for where its answer came from, its cost and the provider's full answer; Flowbound's own tables under System), \`/context\` (the files in context/, beside the open one). Then Settings: \`/keys\` (Connections: each a name and a key, typed only there), \`/permissions\` (Spending and limits: the mode and caps), \`/connect\` (Agents: how to connect one, and the connected ones), \`/people\` (People, live only, for Admins and Owners), \`/changes\` (Publishing: saved changes not live yet, with their checks; ask the agent to publish). \`/schedules\` lists every schedule and webhook (each workflow's own page shows its own).
 When the person needs a view, return the run, table or workflow from MCP execute and call show with the suggested arguments. Skip show if they ask for no app. The run view updates live. Open it once and say it will show the outcome. Leave the link to the app's Open web page button. In text-only chats, give them the returned page link. A yes is never a button on the page: the person tells you, and you pass it on.
 A plugin's own page is one HTML file (\`pages: { "/path": { title, file, menu: true } }\`) with one script, \`fb.page("/path", async (root, params) => { ... })\`. Build it from the shared parts so it looks and behaves like the rest: \`fb.ui.head\`, \`fb.ui.status\`, \`fb.ui.facts\`, \`fb.ui.table\`, \`fb.ui.empty\`, \`fb.ui.note\`, \`fb.ui.field\`, buttons with \`class="btn"\`, and \`fb.call\`, \`fb.act\`, \`fb.confirm\`, \`fb.say\`, \`fb.poll\`. Only those parts are styled: other class names do nothing.`,
   })

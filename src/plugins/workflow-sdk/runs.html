@@ -98,8 +98,9 @@ fb.page("/runs", async (root, params) => {
     // Failed, stopped and paused runs say why in plain words.
     r.why && !waits ? ui.note(r.why, r.state === "paused" ? "warn" : r.state === "stopped" && r.code !== "person" ? "bad" : null, { "data-live": "why" }) : null,
     stats,
-    ways,
-    h("section", { class: "flex flex-col gap-3" },
+    // In a chat the run is a short card: its facts and its question; ⤢ shows the rows.
+    fb.compact() ? null : ways,
+    fb.compact() ? h("p", { class: "sub" }, `${num(r.rows.of)} rows: ⤢ shows each one and its steps.`) : h("section", { class: "flex flex-col gap-3" },
       h("h2", {}, "Rows"),
       table || h("p", { class: "text-muted-foreground" }, "No rows run yet."),
       table ? h("p", { class: "sub" }, "Tap a row for its steps.") : null,

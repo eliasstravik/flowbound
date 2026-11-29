@@ -1,7 +1,7 @@
 # How the pages look, and how to make one
 
-Every page (the menu: Home, Workflows, Runs, Schedules, Data, Connections, Agents, Permissions; also Changes,
-People, sign-in and "Allow an app") is drawn from one style sheet and one script. A page says what it shows; it never says how it looks. Why it is built this way:
+Every page (the menu: Home, Workflows, Runs, Data, Context, then Settings with Connections, Spending and limits, Agents,
+People and Publishing; also sign-in and "Allow an app") is drawn from one style sheet and one script. A page says what it shows; it never says how it looks. Why it is built this way:
 [decisions.md](decisions.md), "Design".
 
 ## What it stands on
@@ -25,7 +25,7 @@ failed). Dark follows the system. `node test/design/contrast.mjs` checks
 that every pair of text and ground is at least 4.5 to 1.
 
 Type: 14px from 640px wide, 16px on a phone (nothing is zoomed on focus). One page title (`h1`, 20px), section
-titles (`h2`, 16px), body, and a quiet line (`.sub`, 12px). Names of files, tables and addresses are in Geist Mono.
+titles (`h2`, 16px), body, and a quiet line (`.sub`, 13px: no text is smaller). Names of files, tables and addresses are in Geist Mono.
 On a phone everything that is tapped is at least 44px tall.
 
 ## The parts a page is made of
@@ -61,7 +61,11 @@ a class the build never saw does nothing, so a page of your own uses the parts, 
 | Small names in a row | `<div class="chips">` of `<span>` |
 | A file's code, to read | `<div class="code">`: a column of line numbers and a `<pre>`; `.tok-note`, `.tok-word`, `.tok-text` colour it |
 | What needs a person | `fb.ui.todo([{ what, fix, page: "/keys", when: "soon" }])`: what is the matter, the one thing to do, the way there; Needs you uses `class="todo needs"` with a kind beside each (Yes?, Key) |
-| Where an answer came from | `<span class="src">` under a table cell: source, age, cost |
+| A whole table, as the Data page shows it | `await fb.ui.grid({ name, tables, label })`: a slim toolbar (table, search, Filter, refresh, Columns, Export, ⋯), one long scroll with # and the name column pinned, and a side panel for any cell (its value, where it came from, cost, the full answer) |
+| A table in a chat | `await fb.ui.chatTable(name)`: three columns, five rows, Load more; the chat's ⤢ opens the whole table |
+| Runs as a table | `await fb.ui.runs({ workflow })`: search, filters, Newest and Older, running first |
+| The top of a Settings section | `...fb.ui.settings({ sub, actions })`: "Settings" and its sections as tabs |
+| A menu under a button | `fb.ui.menu(button, [{ label, run }])`; a panel: `fb.ui.popover(button, panel, width)` |
 
 What a page does, it does through these, so every page behaves the same:
 

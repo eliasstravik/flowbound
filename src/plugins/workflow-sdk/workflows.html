@@ -85,7 +85,7 @@ fb.page("/workflows", async (root, params) => {
   const w = await call("workflow", { id: params.workflow, includeCode: true })
   // Diagram first, then its runs, its data and the keys it uses. The code is in ⋯ (View code), as a tab of its own.
   const tabs = ["Diagram", "Runs", "Data", "Connections"]
-  const tab = params.tab === "code" ? "Code" : (tabs.find((t) => t.toLowerCase() === params.tab) ?? "Diagram")
+  const tab = compact ? "Diagram" : params.tab === "code" ? "Code" : (tabs.find((t) => t.toLowerCase() === params.tab) ?? "Diagram")
   const path = ups(w.folder)
   const keys = fb.supports("keys") ? await call("keys").catch(() => null) : null
   const mine = (keys?.connections || []).filter((c) => c.cards.some((card) => (w.uses || []).includes(card)))
@@ -132,7 +132,8 @@ fb.page("/workflows", async (root, params) => {
     w.problem ? ui.note(`This workflow is not ready: ${w.problem}.`, "warn") : null,
     w.waitingYes && w.starts.some((s) => s.kind === "schedule") ? ui.note("A yes waits for this workflow on Home, so its schedule skips its next run until it is answered.", "warn") : null,
     starts,
-    tabBar,
+    // In a chat the workflow is a short card: what starts it and its diagram; ⤢ shows the tabs.
+    compact ? null : tabBar,
     body,
   ].filter(Boolean))
 
