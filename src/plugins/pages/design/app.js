@@ -30,8 +30,13 @@ import triangleAlert from "lucide-static/icons/triangle-alert.svg"
 import upload from "lucide-static/icons/upload.svg"
 import userCheck from "lucide-static/icons/user-check.svg"
 import x from "lucide-static/icons/x.svg"
+import refreshCw from "lucide-static/icons/refresh-cw.svg"
+import ellipsis from "lucide-static/icons/ellipsis.svg"
+import columns3 from "lucide-static/icons/columns-3.svg"
+import listFilter from "lucide-static/icons/list-filter.svg"
+import { cellView, chatTable, grid as makeGrid, menu as dropMenu, popover, runsTable } from "./grid.js"
 
-const ICONS = { "arrow-down": arrowDown, "arrow-up": arrowUp, "arrow-up-right": arrowUpRight, "chevron-down": chevronDown, "chevron-left": chevronLeft, "chevron-right": chevronRight, "circle-alert": circleAlert, "circle-check": circleCheck, clock, code, coins, copy, database, download, "file-text": fileText, folder, globe, "maximize-2": maximize, menu, play, repeat, search, sparkles, "square-pen": squarePen, "square-arrow-out-up-right": squareArrowOutUpRight, table, "triangle-alert": triangleAlert, upload, "user-check": userCheck, x }
+const ICONS = { "arrow-down": arrowDown, "arrow-up": arrowUp, "arrow-up-right": arrowUpRight, "chevron-down": chevronDown, "chevron-left": chevronLeft, "chevron-right": chevronRight, "circle-alert": circleAlert, "circle-check": circleCheck, clock, code, coins, copy, database, download, "file-text": fileText, folder, globe, "maximize-2": maximize, menu, play, repeat, search, sparkles, "square-pen": squarePen, "square-arrow-out-up-right": squareArrowOutUpRight, table, "triangle-alert": triangleAlert, upload, "user-check": userCheck, x, "refresh-cw": refreshCw, ellipsis, "columns-3": columns3, "list-filter": listFilter }
 
 const fb = (() => {
   const boot = window.FB
@@ -213,9 +218,15 @@ const fb = (() => {
     const menu = document.querySelector(`.menu a[data-go="${CSS.escape(current)}"]`)
     // What is missing will still be missing on a second try, so the way back comes first. A line that tells an agent
     // which command to run is not for a person on a page.
-    const back = Object.keys(params).length && menu ? link(current, {}, `All ${menu.textContent.toLowerCase()}`, { class: "btn" }) : null
-    const text = String(e.message || e).replace(/\s+[A-Z][^.:]*: npx flowbound[^.]*\.?\s*$/, "")
-    view.replaceChildren(ui.head({ title: menu ? menu.textContent : "Flowbound" }), ui.empty({ title: text, actions: [back, h("button", { class: "btn", "data-variant": back ? "outline" : null, type: "button", onclick: () => draw() }, "Try again")] }))
+    // Something that is not there gets one line and one way back, no Try again and no list of what is there instead.
+    const missing = e.code !== "rights" && /^(There is no|There's no|No )/.test(String(e.message || e))
+    const back = (missing || Object.keys(params).length) && menu ? link(current, {}, `All ${menu.textContent.toLowerCase()}`, { class: "btn", "data-variant": "outline" }) : null
+    const text = String(e.message || e)
+      .replace(/\s+[A-Z][^.:]*: npx flowbound[^.]*\.?\s*$/, "")
+      .replace(/\.?\s+(Workflows|It has|See them with|Columns):.*$/s, ".")
+      .replace(/^There is no (\w+) called "?([^".]+)"?/, "No $1 called $2")
+      .replace(/^There is no /, "No ")
+    view.replaceChildren(ui.head({ title: menu ? menu.textContent : "Flowbound" }), h("div", { class: "gone" }, h("p", {}, text), missing && back ? back : h("div", { class: "actions" }, back, h("button", { class: "btn", "data-variant": "outline", type: "button", onclick: () => draw() }, "Try again"))))
   }
   /** While a run goes on the page is refreshed, never rebuilt: only the parts marked data-live that changed are
       swapped, so what the person is doing (a scroll, a focus, a selection, a typed cap) is left alone. */
@@ -362,14 +373,17 @@ const fb = (() => {
     /** A state as a dot and a word: ui.status("running"), ui.status("stopped", "Stopped at its cap", "warn") */
     status: (state, text, tone) => h("span", { class: "status", "data-tone": tone || TONES[state] || "idle" }, text || state.replace(/^./, (c) => c.toUpperCase())),
     /** A run's state as the Runs list and a run's page say it: Running · 57 of 200, Waiting for a yes, Done, Failed. */
+    // A run with failed rows reads "Done, 3 failed" with an amber dot; Not now reads "Stopped: not now".
     runState: (r, short) =>
       r.asks
         ? ui.status("waiting", "Waiting for a yes", "warn")
         : r.state === "running"
           ? ui.status("running", short ? "Running" : `Running · ${num(r.rows.done)} of ${num(r.rows.of)}`)
           : r.state === "stopped"
-            ? ui.status("stopped", r.code === "person" ? "Stopped" : "Failed", "bad")
-            : ui.status(r.state),
+            ? ui.status("stopped", r.code === "person" ? (/^Not now/.test(r.why || "") ? "Stopped: not now" : "Stopped") : "Failed", "bad")
+            : r.state === "done" && r.rows?.failed
+              ? ui.status("done", `Done, ${num(r.rows.failed)} failed`, "warn")
+              : ui.status(r.state),
     badge: (text, tone) => h("span", { class: "badge", "data-variant": tone === "bad" ? "destructive" : "secondary", "data-tone": tone }, text),
     /** The top of a page: ui.head({ title, sub, back: ["/runs", "All runs"], status, actions }) */
     head(o) {
@@ -413,8 +427,20 @@ const fb = (() => {
     /** Tabs that keep their place in the address: ui.tabs(["Diagram", "Code"], "Code", "tab") */
     // Another tab starts at its own first page, with no search or order carried over from the last one.
     tabs: (names, on, key) => {
-      const fresh = { page: null, q: null, sort: null, desc: null, step: null }
+      const fresh = { page: null, q: null, sort: null, desc: null, step: null, table: null, field: null, op: null, value: null, cols: null, status: null, period: null }
       return h("nav", { class: "tabs", "aria-label": "Tabs" }, names.map((n) => link(current, Object.fromEntries(Object.entries({ ...params, ...fresh, [key]: n.toLowerCase() }).filter(([, v]) => v != null)), n, { "aria-current": n === on ? "page" : null, onclick: (e) => (e.preventDefault(), stay({ ...fresh, [key]: n.toLowerCase() })) })))
+    },
+    /** The top of a Settings section: "Settings", its sections as tabs (Connections, Spending and limits, Agents,
+        People, Publishing: the ones this Flowbound has), and a line about the one shown. ui.settings({ sub, actions }) */
+    settings(o = {}) {
+      const all = [...document.querySelectorAll(".side .subs a")]
+      const here = all.find((a) => a.dataset.go === current)
+      const head = ui.head({ title: "Settings", sub: o.sub, actions: o.actions })
+      title(here ? here.textContent : "Settings")
+      return [
+        head,
+        all.length > 1 ? h("nav", { class: "tabs", "aria-label": "Settings" }, all.filter((a) => !a.hidden).map((a) => link(a.dataset.go, {}, a.textContent, { "aria-current": a === here ? "page" : null }))) : null,
+      ].filter(Boolean)
     },
     /** Words with their web addresses made into links (a reason that names a manual page). */
     linked: (text) => String(text).split(/(https?:\/\/[^\s)"]+)/).map((part, i) => (i % 2 ? h("a", { class: "link", href: part, target: "_blank", rel: "noreferrer" }, part) : part)),
@@ -423,32 +449,6 @@ const fb = (() => {
   /** Can this page call the tool here? In a chat's app only the tools the host hands over. */
   const supports = (tool) => !bridge || !!tools?.has(tool)
   // ---- a table's rows: the Data page's grid, also on a workflow's Data tab ----------------------------------------
-  const cellText = (v) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v))
-  /** The kept fact behind one answer, in a small panel: where it came from, what was asked, when, what it cost. */
-  async function factOf(t, r, i) {
-    const value = cellText(r.cells[i]) || "not found"
-    const dialog = h("dialog", { class: "dialog", "aria-label": "Where this came from", onclose: () => dialog.remove() })
-    const body = h("section", {}, h("div", { class: "loading", role: "status", "aria-label": "Loading" }, h("span", { class: "skeleton w-full" }), h("span", { class: "skeleton w-4/5" }), h("span", { class: "skeleton w-2/3" })))
-    dialog.append(h("div", {}, h("header", {}, h("h2", { class: "pr-6 leading-snug wrap-anywhere" }, value), h("p", {}, `${t.columns[i].name}, row ${num(r.id)}`)), body, h("footer", {}, h("button", { class: "btn", "data-variant": "outline", type: "button", onclick: () => dialog.close() }, "Close"))))
-    document.body.append(dialog)
-    dialog.showModal()
-    try {
-      if (r.facts[i]) {
-        const f = await call("fact", { id: r.facts[i] })
-        const asked = h("span", { class: "font-mono wrap-anywhere" }, [f.endpoint, f.question].filter(Boolean).join(" "))
-        body.replaceChildren(ui.facts(f.write
-          ? [["To", f.from], ["Wrote", asked], ["When", `${f.boughtOn} (${f.age})`], ["Kind", "A write to another tool: done every time, never answered from memory"], ["By", f.by]]
-          : [["From", f.from], ["Asked", asked], ["Bought", `${f.boughtOn} (${f.age})`], ["Cost", f.cost], ["Fresh", f.fresh ? "Yes: asked again, it is free" : "No: it is bought again next time"], ["By", f.by]]))
-      } else {
-        const f = await call("fact", { into: t.name, row: r.id })
-        body.replaceChildren(
-          h("p", { class: "mb-3" }, `Worked out by ${f.workedOutBy || "the workflow"}, not picked from one answer. The calls made for this row:`),
-          f.calls.length ? ui.facts(f.calls.map((c) => [`${c.from} ${c.request && c.request.path ? c.request.path : ""}`, c.cost])) : h("p", { class: "text-muted-foreground" }, "No calls were made for this row."))
-      }
-    } catch (e) {
-      body.replaceChildren(ui.note(String(e.message || e), "bad"))
-    }
-  }
   /** Open the database one step deeper: Drizzle Studio here (started on the first tap), the project's Neon console live. */
   function deeper(way) {
     if (!way || !supports("data-open")) return null
@@ -472,58 +472,6 @@ const fb = (() => {
       })
     }
     return b
-  }
-  /**
-   * One table, a page of its rows at a time: Search, Download CSV, Open in (only where it works), then the grid with
-   * every bought answer's source, age and cost under it (tap it for the kept fact), then Previous and Next.
-   * ui.grid(view, { page, size, open }): view is what the table tool answered; the address keeps q, sort, desc, page.
-   */
-  function grid(t, o) {
-    const size = o.size || 50
-    const page = o.page || 1
-    const all = t.found ?? t.total
-    let typing
-    const q = h("input", { class: "input", type: "search", name: "q", placeholder: "Search this table", "aria-label": "Search this table", autocomplete: "off", value: params.q || "" })
-    const find = () => (clearTimeout(typing), (q.value.trim() || "") !== (params.q || "") && stay({ q: q.value.trim(), page: null }))
-    q.addEventListener("input", () => (clearTimeout(typing), (typing = setTimeout(find, 350))))
-    const download = h("button", { class: "btn", "data-variant": "outline", type: "button" }, icon("download"), "Download CSV")
-    download.onclick = () =>
-      act(download, async () => {
-        const out = await call("export", { table: t.name })
-        if (out.tooBigForChat) return say(out.tooBigForChat)
-        const a = h("a", { href: URL.createObjectURL(new Blob([out.save.text], { type: "text/csv" })), download: out.save.name })
-        a.click()
-        URL.revokeObjectURL(a.href)
-      })
-    const inline = !!bridge && document.body.dataset.mode === "inline"
-    const tools = h("form", { class: "toolbar", role: "search", onsubmit: (e) => (e.preventDefault(), find()) }, q, supports("export") && !inline ? download : null, inline ? null : deeper(o.open))
-    /** A column's name is also how to sort by it: once from the lowest, again from the highest, a third time as it was. */
-    const heading = (c) => {
-      const on = params.sort === c.name
-      const next = !on ? { sort: c.name, desc: null } : params.desc ? { sort: null, desc: null } : { sort: c.name, desc: 1 }
-      return h("th", { scope: "col", "aria-sort": on ? (params.desc ? "descending" : "ascending") : null },
-        h("button", { class: "hover:text-foreground -ml-1 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1", type: "button", title: `Sort by ${c.name}`, onclick: () => stay({ ...next, page: null }) }, c.name, on ? icon(params.desc ? "arrow-down" : "arrow-up") : null))
-    }
-    const line = (r) =>
-      h("tr", {}, t.columns.map((c, i) => {
-        const v = cellText(r.cells[i])
-        if (c.of !== "result") return h("td", { class: "cut", title: v.length > 34 ? v : null }, v)
-        // Where it came from, how old it is and what it cost: on every answered cell, as one small line.
-        const src = r.sources && r.sources[i]
-        const tap = supports("fact") && r.id != null && (r.facts[i] || v)
-        return h("td", { class: v ? null : "none" }, tap ? h("button", { type: "button", title: v.length > 34 ? v : null, onclick: () => factOf(t, r, i) }, v || "not found") : v || "not found", src ? h("span", { class: "src" }, src) : null)
-      }))
-    const from = all ? (page - 1) * size + 1 : 0
-    const turn = (label, to, off) => h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button", disabled: off, onclick: () => stay({ page: to > 1 ? to : null }) }, label)
-    return [
-      tools,
-      t.rows.length
-        ? h("div", { class: "table-container", tabindex: "0", role: "region", "aria-label": t.name }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, t.columns.map(heading))), h("tbody", {}, t.rows.map(line))))
-        : params.q
-          ? ui.empty({ title: `Nothing in ${o.label || t.name} has "${params.q}"`, actions: [h("button", { class: "btn", "data-variant": "outline", type: "button", onclick: () => stay({ q: null, page: null }) }, "Show every row")] })
-          : h("p", { class: "text-muted-foreground" }, o.none || "No rows yet."),
-      all ? h("div", { class: "pager" }, h("p", { class: "num", role: "status" }, `${num(from)} to ${num(from + t.rows.length - 1)} of ${num(all)}`), h("div", { class: "actions" }, turn("Previous", page - 1, page <= 1), turn("Next", page + 1, from + t.rows.length - 1 >= all))) : null,
-    ]
   }
 
   // ---- Markdown, read: a file of context drawn as a page. Built as elements, never as HTML, so a file runs nothing. --
@@ -604,7 +552,14 @@ const fb = (() => {
     }
     return out
   }
-  ui.grid = grid
+  // The Data table and its parts (grid.js): they reach the page through these.
+  const kit = { h, call, ui, act, say, copy, open, go, poll, money, ago, when, supports, deeper, redraw: () => draw(), stay: (p) => stay(p), params: () => params }
+  ui.runs = (o) => runsTable(kit, o)
+  ui.grid = (o) => makeGrid(kit, o)
+  ui.chatTable = (name) => chatTable(kit, name)
+  ui.popover = (button, panel, width) => popover(kit, button, panel, width)
+  ui.menu = (button, items) => dropMenu(kit, button, items)
+  ui.cell = (value, answer) => cellView(kit, value, answer)
   ui.markdown = markdown
 
   function frame() {
@@ -644,17 +599,19 @@ const fb = (() => {
   function menuNews() {
     if (bridge) return
     if (document.querySelector(".menu [data-count]") && current !== "/home" && current !== "/needs") call("doctor").then((r) => count(r.needs.length), () => {})
-    if (document.querySelector(".menu [data-changes]"))
+    // The badge by the name: Local (amber) or Live (green), and "· 2 not live" in amber while saved changes wait.
+    if (document.querySelector("a.place[data-go]"))
       call("workflow-changes", {}).then(
-        (r) => {
-          const n = (r.changes || []).length
-          for (const el of document.querySelectorAll(".menu [data-changes]")) {
-            el.replaceChildren(`${n} ${n === 1 ? "change" : "changes"} not live · `, h("u", {}, "See them"))
-            el.hidden = !n
-          }
-        },
+        (r) => place((r.changes || []).filter((c) => !c.state || c.state === "open").length),
         () => {},
       )
+  }
+  function place(n) {
+    for (const el of document.querySelectorAll(".place[data-place]")) {
+      el.querySelector("[data-place-text]").textContent = `${boot.live ? "Live" : "Local"}${n ? ` · ${n} not live` : ""}`
+      el.toggleAttribute("data-waiting", !!n)
+      el.title = n ? `${n} saved ${n === 1 ? "change is" : "changes are"} not live yet: see ${n === 1 ? "it" : "them"} in Settings › Publishing` : boot.live ? "Everything saved is live" : "On your own computer"
+    }
   }
   async function start() {
     frame()
@@ -665,7 +622,8 @@ const fb = (() => {
           boot.live = view.live
           for (const place of document.querySelectorAll("[data-place]")) {
             place.dataset.place = view.live ? "live" : "local"
-            place.textContent = view.live ? "Live" : "Your computer"
+            const text = place.querySelector("[data-place-text]")
+            if (text) text.textContent = view.live ? "Live" : "Local"
           }
           boot.who = { role: view.role ?? "viewer" }
           tools = new Set(view.tools ?? [])

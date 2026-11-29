@@ -690,7 +690,7 @@ export const ledger = (opts: { permissions?: Permissions; freshDays?: number; on
         }),
       )
     },
-    pages: { "/permissions": { title: "Permissions", file: asset("ledger/permissions.html"), menu: true, order: 9 } },
+    pages: { "/permissions": { title: "Spending and limits", file: asset("ledger/permissions.html"), settings: 2 } },
     docs: asset("ledger/ledger.md"),
   })
 }

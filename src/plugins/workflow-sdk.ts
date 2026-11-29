@@ -942,7 +942,27 @@ export const workflowSdk = (opts: { on?: Home; editor?: string; vercel?: string 
           const all = await Promise.all(Object.values(manifest.workflows).map(listed))
           const wrong = all.flatMap((w) => [...(w.problem ? [`workflows/${w.id}.ts is not ready: ${w.problem}`] : []), ...(w.diagramProblem ? [`workflows/${w.id}.ts: ${w.diagramProblem}`] : [])])
           if (i.check && wrong.length) throw new Refused(wrong.join("\n"), { code: "check" })
-          return all
+          // For the Workflows table: what starts each, its last run and what it spent this month.
+          const last = new Map((await q<Run>(`select distinct on (workflow) * from ${S}.runs order by workflow, id desc`)).map((r) => [r.workflow, r]))
+          const spent = new Map(
+            (await q("select scope->>'workflow' as w, coalesce(sum(cost_usd), 0)::float8 as usd from fb_ledger.calls where not from_memory and at >= date_trunc('month', now()) group by 1")).map((x: any) => [
+              x.w,
+              x.usd as number,
+            ]),
+          )
+          return Promise.all(
+            all.map(async (w) => {
+              const r = last.get(w.id)
+              const v = r ? await view(r) : undefined
+              const starts = lines().filter((l) => l.workflow === w.id)
+              return {
+                ...w,
+                starts: starts.map((l) => (l.kind === "schedule" ? `Every ${String(l.every).replace(/^./, (c) => c.toUpperCase())}` : `Webhook ${l.name}`)).join(", ") || "When asked",
+                lastRun: v ? { run: v.run, state: v.state, code: v.code, asks: !!v.asks, at: v.at, why: v.why, rows: v.rows } : null,
+                spentMonth: spent.get(w.id) ?? 0,
+              }
+            }),
+          )
         },
         print: (r: Listed[]) =>
           r.length
@@ -1048,17 +1068,43 @@ export const workflowSdk = (opts: { on?: Home; editor?: string; vercel?: string 
           run: { type: "number", about: "one run's number" },
           workflow: { about: "only runs of this workflow (its id)" },
           state: { about: "only runs in this state: running, waiting, paused, stopped or done" },
+          status: { about: "only runs as the Runs page groups them: running, waiting (for a yes), done, failed or stopped (by a person)" },
+          since: { about: "only runs begun in the last day, week or month" },
+          search: { about: "only runs whose workflow, its title or its number has these words" },
           offset: { type: "number", about: "skip this many of the newest runs (to see older ones)" },
           limit: { type: "number", about: "at most this many runs (50 unless said, 51 at most)" },
           rows: { type: "number", about: "with run: this page of its rows, 50 to a page (1 is the first)" },
         },
         run: async (i) => {
           if (i.run === undefined) {
-            // The newest that fit, 50 at a time. Both filters are optional and are compared as values, never put into the SQL.
-            const where = [i.workflow ? "workflow = $1" : "", i.state ? `state = $${i.workflow ? 2 : 1}` : ""].filter(Boolean)
+            // The newest that fit, 50 at a time, running ones first. Every filter is optional and is compared as a value,
+            // never put into the SQL.
+            const args: unknown[] = []
+            const arg = (v: unknown) => (args.push(v), `$${args.length}`)
+            const where: string[] = []
+            if (i.workflow) where.push(`workflow = ${arg(String(i.workflow))}`)
+            if (i.state) where.push(`state = ${arg(String(i.state))}`)
+            const STATUS: Record<string, string> = {
+              running: "state = 'running'",
+              waiting: "(state = 'waiting' or (state = 'paused' and code = 'cap'))",
+              done: "state = 'done'",
+              failed: "((state = 'stopped' and code is distinct from 'person') or (state = 'paused' and code is distinct from 'cap'))",
+              stopped: "(state = 'stopped' and code = 'person')",
+            }
+            if (i.status) {
+              if (!STATUS[String(i.status)]) throw new Refused(`"${i.status}" is not a status. Statuses: ${Object.keys(STATUS).join(", ")}.`)
+              where.push(STATUS[String(i.status)]!)
+            }
+            const SINCE: Record<string, string> = { day: "1 day", week: "7 days", month: "30 days" }
+            if (i.since) {
+              if (!SINCE[String(i.since)]) throw new Refused(`"${i.since}" is not a time. Use day, week or month.`)
+              where.push(`started_at > now() - interval '${SINCE[String(i.since)]}'`)
+            }
+            const words = String(i.search ?? "").trim()
+            if (words) where.push(`(position(lower(${arg(words)}) in lower(title || ' ' || workflow)) > 0 or id::text = ${arg(words.replace(/^#/, ""))})`)
             const limit = Math.max(1, Math.min(51, Math.floor(Number(i.limit)) || 50))
             const offset = Math.max(0, Math.floor(Number(i.offset)) || 0)
-            const found = await q<Run>(`select * from ${S}.runs${where.length ? ` where ${where.join(" and ")}` : ""} order by id desc limit ${limit} offset ${offset}`, [i.workflow, i.state].filter(Boolean))
+            const found = await q<Run>(`select * from ${S}.runs${where.length ? ` where ${where.join(" and ")}` : ""} order by (state = 'running') desc, id desc limit ${limit} offset ${offset}`, args)
             return Promise.all(found.map(view))
           }
           const r = await getRun(i.run)
@@ -1239,7 +1285,7 @@ export const workflowSdk = (opts: { on?: Home; editor?: string; vercel?: string 
     pages: {
       "/workflows": { title: "Workflows", file: asset("workflow-sdk/workflows.html"), menu: true, order: 2 },
       "/runs": { title: "Runs", file: asset("workflow-sdk/runs.html"), menu: true, order: 3 },
-      "/schedules": { title: "Schedules", file: asset("workflow-sdk/schedules.html"), menu: true, order: 4 },
+      "/schedules": { title: "Schedules", file: asset("workflow-sdk/schedules.html") },
     },
     commands: {
       "workflow-check": {

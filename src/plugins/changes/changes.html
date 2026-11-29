@@ -1,6 +1,6 @@
 <div data-view></div>
 <script>
-// Changes: what is saved here and not live yet, reached from "N changes not live · See them" under the menu.
+// Settings › Publishing: what is saved here and not live yet, reached from the "Local · 2 not live" badge too.
 // Nothing is published from this page: the person asks their agent to publish.
 fb.page("/changes", async (root, params) => {
   const { h, call, ui } = fb
@@ -16,11 +16,11 @@ fb.page("/changes", async (root, params) => {
   const names = { types: "Types", workflows: "Workflow check", tests: "Tests" }
   if (!params.id) {
     const { changes, setup } = await call("workflow-changes", {})
-    const head = ui.head({ title: "Changes", sub: "Saved here, not live yet. Ask your agent to publish them." })
-    if (setup) return view.replaceChildren(head, ui.note(setup, "warn"))
-    if (!changes.length) return view.replaceChildren(head, h("p", { class: "text-muted-foreground" }, "Nothing waiting to go live."))
+    const head = ui.settings({ sub: "Changes saved here and not live yet. Ask your agent to publish them." })
+    if (setup) return view.replaceChildren(...head, ui.note(setup, "warn"))
+    if (!changes.length) return view.replaceChildren(...head, h("p", { class: "text-muted-foreground" }, "Everything saved is live."))
     return view.replaceChildren(
-      head,
+      ...head,
       ui.table(
         ["Change", "By", "When"],
         changes.map((change) => [
@@ -38,7 +38,7 @@ fb.page("/changes", async (root, params) => {
   const refresh = h("button", { class: "btn", type: "button", "data-variant": "outline" }, "Refresh")
   refresh.onclick = () => fb.act(refresh, () => fb.redraw())
   view.replaceChildren(...[
-    ui.head({ title: change.title, back: ["/changes", "All changes"], status: status(change), sub: [change.by ? `By ${change.by}` : null, change.at ? fb.ago(change.at) : null].filter(Boolean).join(" · ") || null }),
+    ui.head({ title: change.title, back: ["/changes", "Publishing"], status: status(change), sub: [change.by ? `By ${change.by}` : null, change.at ? fb.ago(change.at) : null].filter(Boolean).join(" · ") || null }),
     change.blocked ? ui.note(change.blocked, "warn") : null,
     change.state === "open" ? h("p", { class: "text-muted-foreground" }, "Ask your agent to publish it.") : null,
     change.state === "open" ? h("section", { class: "flex flex-col gap-3 max-w-2xl" },

@@ -648,7 +648,7 @@ export const door = (opts: DoorOptions = {}) => {
         : []
     },
     // Live only, and not tabs of their own: agents' tokens sit with the keys, people and their rights with the permissions.
-    pages: { "/connect": { title: "Agents", file: asset("door/connect.html"), menu: true, order: 8 }, "/people": { title: "People", file: asset("door/people.html"), live: true } },
+    pages: { "/connect": { title: "Agents", file: asset("door/connect.html"), settings: 3 }, "/people": { title: "People", file: asset("door/people.html"), live: true, settings: 4 } },
     docs: asset("door/door.md"),
   })
 }

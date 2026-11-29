@@ -25,7 +25,7 @@ export type Records = {
   results: (into: string, list: string, workflow: string, title: string) => Promise<void>
   count: (list: string, into: string) => Promise<{ all: number; done: number }>
   save: (into: string, id: number, fields: Record<string, unknown>) => Promise<void>
-  read: (name: string, o?: { limit?: number; offset?: number; search?: string; sort?: string; desc?: boolean }) => Promise<TableView>
+  read: (name: string, o?: Narrow & { limit?: number; offset?: number; sort?: string; desc?: boolean }) => Promise<TableView>
   /** What the database is, for a plug-in that hands it to a database tool: a Postgres at an address, or the PGlite this process holds. */
   engine: () => Engine
 }
@@ -246,6 +246,48 @@ const folderOf = (v: unknown) => {
 /** A value of one of Flowbound's own tables, as a cell: JSON as its text, a time as it is written. */
 const plainCell = (v: unknown) => (v === null || v === undefined ? null : v instanceof Date ? v.toISOString() : typeof v === "object" ? JSON.stringify(v) : v)
 
+/** One filter at a time, as the Data page offers it: a column, a kind of match, a value. */
+export const OPERATORS = { eq: "Equals", ne: "Does not equal", gt: "Greater than", lt: "Less than", missing: "Is missing" } as const
+/** What narrows a table's rows: words in any column, and one filter. */
+export type Narrow = { search?: string; field?: string; operator?: string; value?: string }
+/**
+ * The where clause for a search and a filter, with its values as parameters numbered from `from`. A value is compared
+ * as text (any column type, JSON answers without their quotes); greater and less than compare numbers as numbers.
+ */
+function narrowing(names: string[], at: (c: string) => string, n: Narrow, from: number) {
+  const parts: string[] = []
+  const args: unknown[] = []
+  const p = (v: unknown) => (args.push(v), `$${from + args.length - 1}`)
+  const words = (n.search ?? "").trim()
+  if (words && names.length) parts.push(`position(lower(${p(words)}) in lower(concat_ws(' ', ${names.map((c) => `${at(c)}::text`).join(", ")}))) > 0`)
+  const op = n.operator || "eq"
+  const value = String(n.value ?? "")
+  if (n.field && (op === "missing" || value !== "")) {
+    if (!names.includes(n.field)) throw new Refused(`There is no column called ${n.field} to filter by. Columns: ${names.join(", ")}.`)
+    if (!(op in OPERATORS)) throw new Refused(`"${op}" is not a filter. Filters: ${Object.keys(OPERATORS).join(", ")}.`)
+    const t = `(to_jsonb(${at(n.field)}) #>> '{}')`
+    if (op === "missing") parts.push(`(${t} is null or ${t} = '')`)
+    else if (op === "eq") parts.push(`lower(${t}) = lower(${p(value)})`)
+    else if (op === "ne") parts.push(`(${t} is null or lower(${t}) <> lower(${p(value)}))`)
+    else {
+      const cmp = op === "gt" ? ">" : "<"
+      parts.push(/^-?\d+(\.\d+)?$/.test(value.trim()) ? `(case when ${t} ~ '^-?[0-9]+(\\.[0-9]+)?$' then ${t}::numeric end) ${cmp} ${p(value.trim())}::numeric` : `${t} ${cmp} ${p(value)}`)
+    }
+  }
+  return { sql: parts.length ? `where ${parts.join(" and ")}` : "", args, on: parts.length > 0 }
+}
+
+/** The filter's inputs, the same on the table tool and on export. */
+const FILTER_INPUT = {
+  field: { about: "filter: the column to filter by" },
+  operator: { about: "filter: eq (equals, the default), ne (does not equal), gt (greater than), lt (less than) or missing (is empty)" },
+  value: { about: "filter: the value to compare with" },
+}
+const filterOf = (i: Record<string, unknown>): Narrow => ({ field: i.field ? String(i.field) : undefined, operator: i.operator ? String(i.operator) : undefined, value: i.value == null ? undefined : String(i.value) })
+/** An export of part of a table (as the Data page shows it) stops here, and says so. */
+const EXPORT_ROWS = 10_000
+const EXPORT_BYTES = 5 * 1024 * 1024
+
 /** The most rows the table tool answers at once: pages and agents read a big table a part at a time. */
 const MOST_ROWS = 500
 /** A CSV bigger than this is not sent into an agent's chat: it gets the way to the file instead. */
@@ -348,7 +390,7 @@ export const postgres = (opts: PostgresOptions = {}) => {
    * One of Flowbound's own tables, read-only: only those a plug-in names in `own`, never sign-ins or keys. Newest
    * first. Searched and sorted in the database, like your own tables.
    */
-  const readOwn = async (name: string, o: { limit: number; offset: number; search: string; sort: string; desc: boolean }): Promise<TableView> => {
+  const readOwn = async (name: string, o: Narrow & { limit: number; offset: number; sort: string; desc: boolean }): Promise<TableView> => {
     const about = own()[name]
     const [schema, table] = name.split(".")
     if (!about || !schema || !table) throw new Refused(`There is no table called ${name}. See them with: npx flowbound tables`)
@@ -359,13 +401,14 @@ export const postgres = (opts: PostgresOptions = {}) => {
     const from = `${ident(schema)}.${ident(table)} t`
     const total = (await query(`select count(*)::int as n from ${from}`)).rows[0].n
     const view: TableView = { name, kind: "own", origin: about, total, columns: have.map((c) => ({ name: c, of: "own" as const })), rows: [] }
-    const words = o.search.trim()
-    const where = words ? `where position(lower($3) in lower(concat_ws(' ', ${have.map((c) => `t.${ident(c)}::text`).join(", ")}))) > 0` : ""
-    if (where) view.found = (await query(`select count(*)::int as n from ${from} ${where.replace("$3", "$1")}`, [words])).rows[0].n
+    const at = (c: string) => `t.${ident(c)}`
+    const counted = narrowing(have, at, o, 1)
+    const where = narrowing(have, at, o, 3)
+    if (counted.on) view.found = (await query(`select count(*)::int as n from ${from} ${counted.sql}`, counted.args)).rows[0].n
     if (o.sort && !have.includes(o.sort)) throw new Refused(`${name} has no column called ${o.sort}. It has: ${have.join(", ")}.`)
     const dir = o.desc ? "desc" : "asc"
     const order = o.sort ? `t.${ident(o.sort)} ${dir} nulls last` : `t.${ident(have.includes("id") ? "id" : have.includes("at") ? "at" : have[0]!)} desc`
-    const r = await query(`select * from ${from} ${where} order by ${order} limit $1 offset $2`, where ? [o.limit, o.offset, words] : [o.limit, o.offset])
+    const r = await query(`select * from ${from} ${where.sql} order by ${order} limit $1 offset $2`, [o.limit, o.offset, ...where.args])
     view.rows = r.rows.map((x) => ({ id: null, cells: have.map((c) => plainCell(x[c])), facts: have.map(() => null) }))
     return view
   }
@@ -492,8 +535,8 @@ export const postgres = (opts: PostgresOptions = {}) => {
         [id, ...params],
       )
     },
-    async read(name, { limit = 100, offset = 0, search = "", sort = "", desc = false } = {}) {
-      if (name.includes(".")) return readOwn(name, { limit, offset, search, sort, desc })
+    async read(name, { limit = 100, offset = 0, search = "", sort = "", desc = false, field, operator, value } = {}) {
+      if (name.includes(".")) return readOwn(name, { limit, offset, search, sort, desc, field, operator, value })
       const have = [...(await cols(name))]
       if (!have.length) throw new Refused(`There is no table called ${name}. See them with: npx flowbound tables`)
       const meta = (await query("select kind, origin, list, workflow from fb_postgres.tables where name = $1", [name])).rows[0] ?? { kind: "table", origin: "made with SQL" }
@@ -512,14 +555,16 @@ export const postgres = (opts: PostgresOptions = {}) => {
       const from = joined ? `${ident(name)} r join ${ident(meta.list)} l on l.id = r.id` : `${ident(name)} t`
       const id = joined ? "r.id" : have.includes("id") ? "t.id" : ""
       // A search looks through every shown column as text, in the database: the page never holds more than it shows.
-      const words = search.trim()
-      const where = words && view.columns.length ? `where position(lower($3) in lower(concat_ws(' ', ${view.columns.map((c) => `${at(c.name)}::text`).join(", ")}))) > 0` : ""
-      if (where) view.found = (await query(`select count(*)::int as n from ${from} ${where.replace("$3", "$1")}`, [words])).rows[0].n
+      const names = view.columns.map((c) => c.name)
+      const counted = narrowing(names, at, { search, field, operator, value }, 1)
+      const narrowed = narrowing(names, at, { search, field, operator, value }, 3)
+      const where = narrowed.sql
+      if (counted.on) view.found = (await query(`select count(*)::int as n from ${from} ${counted.sql}`, counted.args)).rows[0].n
       if (sort && !view.columns.some((c) => c.name === sort)) throw new Refused(`${name} has no column called ${sort}. It has: ${view.columns.map((c) => c.name).join(", ")}.`)
       // Numbers sort as numbers (a list's columns are text, a result is JSON), everything else as it is stored.
       const dir = desc ? "desc" : "asc"
       const order = [sort ? `case when ${at(sort)}::text ~ '^-?[0-9]+(\\.[0-9]+)?$' then (${at(sort)}::text)::numeric end ${dir} nulls last, ${at(sort)} ${dir} nulls last` : "", id].filter(Boolean).join(", ")
-      const page = where ? [limit, offset, words] : [limit, offset]
+      const page = [limit, offset, ...narrowed.args]
       if (joined) {
         const sel = [...listCols.map((c, i) => `l.${ident(c)} as l${i}`), ...fields.flatMap((c, i) => [`r.${ident(c)} as r${i}`, `r.${ident(`${c}__fact`)} as f${i}`])]
         const r = await query(`select r.id as id${sel.map((x) => `, ${x}`).join("")} from ${from} ${where} order by ${order} limit $1 offset $2`, page)
@@ -628,22 +673,65 @@ export const postgres = (opts: PostgresOptions = {}) => {
         print: (r: any) => (r.stopped ? "Drizzle Studio is stopped." : `${r.label}: ${r.href}\n${r.note ?? r.where}`),
       },
       export: {
-        about: "Get a table out as a CSV file. A results table comes with its list's columns beside the answers.",
+        about:
+          "Get a table out as a CSV (or JSON) file. A results table comes with its list's columns beside the answers. With search, a filter, sort or columns: only those rows and columns, as the Data page shows them; then it stops at 10,000 rows or 5 MB and says so.",
         role: "viewer",
-        input: { table: { about: "the table's name", required: true }, csv: { type: "boolean", about: "as CSV (the only format)" } },
+        input: {
+          table: { about: "the table's name", required: true },
+          csv: { type: "boolean", about: "as CSV (the default)" },
+          json: { type: "boolean", about: "as JSON: one object per row" },
+          search: { about: "only rows with these words in any column" },
+          ...FILTER_INPUT,
+          sort: { about: "a column to sort by" },
+          desc: { type: "boolean", about: "sort from the highest down" },
+          columns: { about: "only these columns, by name, separated by commas" },
+        },
         run: async (i, who) => {
-          const v = await api.read(i.table, { limit: 1_000_000 })
-          // The file is opened in a spreadsheet: a cell that would run there as a formula is made plain text.
-          const text = toCsv([v.columns.map((c) => c.name), ...v.rows.map((r) => r.cells)], { forSheets: true })
+          const narrowed = !!(i.search || i.field || i.sort || i.columns)
+          const most = narrowed ? EXPORT_ROWS : 1_000_000
+          const v = await api.read(i.table, { limit: most + 1, search: i.search ? String(i.search) : "", ...filterOf(i), sort: i.sort ? String(i.sort) : "", desc: i.desc === true || i.desc === "true" })
+          const wanted = i.columns
+            ? String(i.columns)
+                .split(",")
+                .map((c) => c.trim())
+                .filter(Boolean)
+            : []
+          const keep = wanted.length ? v.columns.map((c, n) => (wanted.includes(c.name) ? n : -1)).filter((n) => n >= 0) : v.columns.map((_, n) => n)
+          if (!keep.length) throw new Refused(`${v.name} has none of the columns ${wanted.join(", ")}.`)
+          let rows = v.rows.slice(0, most).map((r) => keep.map((n) => r.cells[n]))
+          const names = keep.map((n) => v.columns[n]!.name)
+          let truncated = v.rows.length > most
+          // A file people take away stops at 5 MB: a cut that big says so, like one at 10,000 rows.
+          const write = () =>
+            i.json
+              ? `${JSON.stringify(
+                  rows.map((r) => Object.fromEntries(names.map((c, n) => [c, r[n] ?? null]))),
+                  null,
+                  1,
+                )}\n`
+              : // The file is opened in a spreadsheet: a cell that would run there as a formula is made plain text.
+                toCsv([names, ...rows], { forSheets: true })
+          let text = write()
+          if (narrowed)
+            while (text.length > EXPORT_BYTES && rows.length) {
+              rows = rows.slice(0, Math.floor(((rows.length * EXPORT_BYTES) / text.length) * 0.95))
+              truncated = true
+              text = write()
+            }
+          const ext = i.json ? "json" : "csv"
           // A whole table does not belong in a chat: an agent gets where the file is to be had, not 10,000 rows of text.
           if (who.via === "mcp" && text.length > MOST_CHAT_BYTES)
             return {
-              rows: v.rows.length,
-              tooBigForChat: `${v.name}.csv is ${v.rows.length} rows (${Math.ceil(text.length / 1024)} KB), too big to send into a chat. The person downloads it at ${fb.url}/tables?table=${v.name} (Download CSV)${fb.live ? "" : `, or in the project folder: npx flowbound export ${v.name} --csv`}. To read part of it, use the table tool (limit, offset) or sql.`,
+              rows: rows.length,
+              tooBigForChat: `${v.name}.${ext} is ${rows.length} rows (${Math.ceil(text.length / 1024)} KB), too big to send into a chat. The person downloads it at ${fb.url}/tables?table=${v.name} (Export)${fb.live ? "" : `, or in the project folder: npx flowbound export ${v.name} --${ext}`}. To read part of it, use the table tool (limit, offset) or sql.`,
             }
-          return { rows: v.rows.length, save: { name: `${v.name}.csv`, text } }
+          return {
+            rows: rows.length,
+            ...(truncated ? { truncated: `It stops at ${EXPORT_ROWS.toLocaleString("en-US")} rows or 5 MB.` } : {}),
+            save: { name: `${v.name}.${ext}`, text, type: i.json ? "application/json" : "text/csv" },
+          }
         },
-        print: (r) => r.tooBigForChat ?? `${r.save.name}   ${r.rows} rows`,
+        print: (r) => r.tooBigForChat ?? `${r.save.name}   ${r.rows} rows${r.truncated ? ` (${r.truncated})` : ""}`,
       },
       table: {
         about: "Read rows of a table. A results table shows the answers beside the list's own columns, with the kept fact behind each field and where it came from, how old it is and what it cost.",
@@ -653,6 +741,7 @@ export const postgres = (opts: PostgresOptions = {}) => {
           limit: { type: "number", about: `how many rows (100, at most ${MOST_ROWS})` },
           offset: { type: "number", about: "rows to skip" },
           search: { about: "only rows with these words in any column" },
+          ...FILTER_INPUT,
           sort: { about: "a column to sort by" },
           desc: { type: "boolean", about: "sort from the highest down" },
         },
@@ -661,6 +750,7 @@ export const postgres = (opts: PostgresOptions = {}) => {
             limit: Math.min(Math.max(1, Math.floor(Number(i.limit)) || 100), MOST_ROWS),
             offset: Math.max(0, Math.floor(Number(i.offset)) || 0),
             search: i.search ? String(i.search) : "",
+            ...filterOf(i),
             sort: i.sort ? String(i.sort) : "",
             desc: i.desc === true || i.desc === "true",
           })

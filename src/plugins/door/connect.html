@@ -5,31 +5,28 @@
 fb.page("/connect", async (root) => {
   const { h, call, ui } = fb
   const view = root.querySelector("[data-view]")
-  const head = ui.head({ title: "Agents", sub: "The agents that talk to Flowbound for you. Each acts as its person and can never do more." })
+  const head = ui.settings({ sub: "Talk to Flowbound from your own agent: Claude, ChatGPT, Claude Code or Codex. Each acts as its person and can never do more." })
   const copy = (text, what) => {
     const b = h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button", "aria-label": `Copy ${what}` }, ui.icon("copy"), "Copy")
     b.onclick = () => fb.act(b, async () => (await fb.copy(text), fb.say("Copied.")))
     return b
   }
-  const way = (who, how, text, what) => [
-    h("td", { class: "wrap align-top" }, h("div", { class: "font-medium" }, who), h("span", { class: "text-muted-foreground block" }, how)),
-    h("td", { class: "wrap align-top" }, h("div", { class: "flex flex-wrap items-center gap-2" }, h("code", { class: "wrap-anywhere" }, text), copy(text, what))),
-  ]
-  const table = (rows, label) => {
-    const t = ui.table(["", ""], rows, { label })
-    t.querySelector("thead").remove()
-    return t
-  }
+  // Words first; the address or command to copy is folded away under them.
+  const way = (who, how, text, what) =>
+    h("li", { class: "krow" }, h("div", {}, h("div", { class: "font-medium" }, who), h("p", { class: "sub" }, how),
+      h("details", { class: "mt-1" }, h("summary", { class: "link w-fit cursor-pointer text-[0.8125rem]" }, `Show the ${what.replace(/^the /, "")}`),
+        h("div", { class: "flex flex-wrap items-center gap-2 pt-2" }, h("code", { class: "wrap-anywhere" }, text), copy(text, what)))))
+  const table = (rows, label) => h("ul", { class: "krows", role: "list", "aria-label": label }, rows)
 
   if (!fb.live) {
     // On your own computer: the agent apps here use the Flowbound plugin, and nobody signs in.
     return view.replaceChildren(
-      head,
+      ...head,
       h("section", { class: "flex flex-col gap-2" },
         h("h2", {}, "Connect an agent"),
         table([
-          way("Claude Code, Codex", "Already set up in this folder. To use this computer again after connecting to a company, run once in a terminal", "npx flowbound connect --local", "the command"),
-          way("Claude, ChatGPT", "Chat apps connect to a live Flowbound. Make one with", "npx flowbound deploy", "the command"),
+          way("Claude Code, Codex", "Already set up in this folder: just ask them. After connecting to a company, one command in a terminal brings them back here.", "npx flowbound connect --local", "the command"),
+          way("Claude, ChatGPT", "Chat apps connect to a shared Flowbound, on the web. One command makes one.", "npx flowbound deploy", "the command"),
         ], "Connect an agent")),
       h("section", { class: "flex flex-col gap-2" },
         h("h2", {}, "Connected"),
@@ -47,12 +44,12 @@ fb.page("/connect", async (root) => {
     return b
   }
   view.replaceChildren(
-    head,
+    ...head,
     h("section", { class: "flex flex-col gap-2" },
       h("h2", {}, "Connect an agent"),
       table([
-        way("Claude, ChatGPT", "Add this address as a connector, then sign in", address, "the address"),
-        way("Claude Code, Codex", "Run once in a terminal", `npx flowbound connect ${fb.url}`, "the command"),
+        way("Claude, ChatGPT", "Add Flowbound as a connector with its address, then sign in with your work account.", address, "the address"),
+        way("Claude Code, Codex", "One command in a terminal connects them.", `npx flowbound connect ${fb.url}`, "the command"),
       ], "Connect an agent")),
     h("section", { class: "flex flex-col gap-2" },
       h("h2", {}, "Connected"),

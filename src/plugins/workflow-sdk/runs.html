@@ -1,18 +1,11 @@
 <div data-view></div>
 <script>
-// Runs: every run, newest first, 50 at a time; a run's page with its numbers, Stop, Open in workflow UI and every row;
-// tap a row for its steps on a time axis. A run that waits for a yes is a run too: its page asks the question.
+// Runs: every run as a table with filters, running ones first; a run's page with its facts, Open workflow, Technical
+// trace and every row; tap a row for its steps on a time axis. A run that waits for a yes asks it on top.
 fb.page("/runs", async (root, params) => {
   const { h, call, num, ui } = fb
   const view = root.querySelector("[data-view]")
   const show = (...kids) => view.replaceChildren(...kids.flat().filter(Boolean))
-  /** tam-mapping/nordics -> Tam mapping / Nordics: a folder's path as people read it. */
-  const folderName = (f) => (f ? f.split("/").map((p) => p.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase())).join(" / ") : "")
-  /** "today 08:00", "yesterday", "26 Nov, 18:41": when a run was asked for or began. */
-  const whenOf = (at) => {
-    const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
-    return days === 0 ? `today ${fb.when(at)}` : days === 1 ? "yesterday" : fb.when(at)
-  }
   /** A run's name on its page: its workflow and its day, "Find sales heads, 27 Nov". */
   const dated = (r) => `${r.title}, ${new Date(r.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(new Date(r.at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) })}`
   /** Money as the page says it: "$0" for nothing, "$0.21", "$5.00". */
@@ -23,26 +16,7 @@ fb.page("/runs", async (root, params) => {
   }
 
   // ---- every run, newest first ----
-  if (!params.run) {
-    const page = Math.max(1, Math.floor(Number(params.page)) || 1)
-    const got = await call("runs", { offset: (page - 1) * 50, limit: 51 })
-    const runs = got.slice(0, 50)
-    if (!runs.length && page === 1) return show(ui.head({ title: "Runs" }), h("p", { class: "text-muted-foreground" }, "No runs yet."))
-    show(
-      ui.head({ title: "Runs" }),
-      runs.length
-        ? h("ul", { class: "rows sm:grid-cols-[minmax(0,1fr)_auto_auto]", role: "list" },
-            runs.map((r) => h("li", {}, ui.link("/runs", { run: r.run }, [
-              h("span", {}, r.title, r.folder ? h("span", { class: "text-muted-foreground ml-3 font-normal" }, folderName(r.folder)) : null),
-              h("span", { class: "meta" },
-                h("span", { "data-live": `state${r.run}` }, ui.runState(r)),
-                h("span", { class: "sm:text-muted-foreground! text-xs", title: new Date(r.at).toLocaleString() }, whenOf(r.at))),
-            ]))))
-        : h("p", { class: "text-muted-foreground" }, "No older runs."),
-      pager(page, got.length > 50, "page"))
-    if (runs.some((r) => r.state === "running")) fb.poll(3000)
-    return
-  }
+  if (!params.run) return show(ui.head({ title: "Runs" }), await ui.runs())
 
   // ---- one run ----
   const rowsPage = Math.max(1, Math.floor(Number(params.rows)) || 1)
@@ -52,29 +26,40 @@ fb.page("/runs", async (root, params) => {
   const waits = !!r.asks
   const name = dated(r)
 
-  /** The yes it waits for: the question, what the try-out did, and that the yes goes through the agent. No button. */
+  /** The yes it waits for, on top: the question, "Tell your agent yes", a Copy of the words for the agent, and Not now
+      (a no: the run stops and nothing more is spent). The yes itself still goes through the agent. */
+  const words = `Yes, run ${r.title}${r.asks?.suggestUsd ? ` up to $${r.asks.suggestUsd.toFixed(2)}` : ""} (run ${r.run})`
+  const copyYes = waits ? h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button", onclick: () => fb.copy(words) }, ui.icon("copy"), `Copy “Yes, run ${r.title}”`) : null
+  const notNow = waits && fb.can("member") && fb.supports("no") ? h("button", { class: "btn", "data-variant": "ghost", "data-size": "sm", type: "button" }, "Not now") : null
+  if (notNow) notNow.onclick = () => fb.act(notNow, async () => (await call("no", { run: r.run }), fb.say("Not now: the run is stopped."), fb.redraw()))
   const asks = waits
-    ? h("section", { class: "decision", "data-tone": "warn", "aria-label": "Waits for a yes", "data-live": "asks" },
+    ? h("section", { class: "decision", "data-tone": "warn", "aria-label": "Waits for your yes", "data-live": "asks" },
         h("p", { class: "font-medium" }, r.asks.short || r.asks.question),
         h("p", { class: "text-muted-foreground" },
           r.asks.kind === "more" && r.why ? `${r.why} ` : "",
           r.asks.tried ? `The ${num(r.asks.tried.rows)}-row try-out found ${num(r.asks.tried.found)} ${r.asks.tried.into.replace(/_/g, " ")} for ${said(fb.money(r.asks.tried.usd))}. ` : "",
-          "Tell your agent yes, and it passes it on."))
+          "Tell your agent yes, and it passes it on."),
+        h("div", { class: "actions" }, copyYes, notNow))
     : null
-  const stats = ui.stats([
-    ["Done", `${num(r.rows.done)} of ${num(r.rows.of)}`],
-    ["Failed", num(r.rows.failed)],
-    ["Spent", said(r.spent.text)],
-    [r.state === "waiting" ? "Asked" : "Started", `${fb.when(r.at)} · ${r.how}`],
-  ], { "data-live": "stats" })
+  const status = r.asks ? "Waiting for a yes" : r.state === "running" ? "Running" : r.state === "stopped" ? (r.code === "person" ? (/^Not now/.test(r.why || "") ? "Not now, said by you" : "Stopped") : "Failed") : r.state === "done" && r.rows.failed ? `Done, ${num(r.rows.failed)} failed` : r.state.replace(/^./, (c) => c.toUpperCase())
+  const stats = h("dl", { class: "runfacts", "data-live": "stats" },
+    [
+      ["Status", status],
+      ["Rows", `${num(r.rows.done)} of ${num(r.rows.of)} done`],
+      ["Spent", said(r.spent.text)],
+      [r.state === "waiting" ? "Asked" : "Started", `${fb.when(r.at)} · ${r.how}`],
+      ["Duration", r.took || "—"],
+      ["Run ID", `#${r.run}`],
+    ].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))))
 
-  // Stop is the only thing this page does: it cancels the run at once (for one that waits, it is the no).
-  const canStop = ["running", "waiting", "paused"].includes(r.state) && fb.can("member") && fb.supports("stop")
-  const stop = canStop ? h("button", { class: "btn", "data-variant": "outline", type: "button" }, "Stop") : null
+  // Stop cancels a run that goes on; a run that waits has Not now above instead.
+  const canStop = ["running", "paused"].includes(r.state) && !waits && fb.can("member") && fb.supports("stop")
+  const stop = canStop ? h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button" }, "Stop") : null
   if (stop) stop.onclick = () => fb.act(stop, async () => (await call("stop", { run: r.run }), fb.say("Stopped."), fb.redraw()))
-  const ways = stop || r.open
-    ? h("div", { class: "actions flex flex-wrap gap-2" }, stop, r.open ? h("a", { class: "btn", "data-variant": "outline", href: r.open, target: "_blank", rel: "noreferrer" }, "Open in workflow UI", ui.icon("arrow-up-right")) : null)
-    : null
+  const ways = h("div", { class: "actions" },
+    ui.link("/workflows", { workflow: r.workflow }, "Open workflow", { class: "btn", "data-variant": "outline", "data-size": "sm" }),
+    r.open && !fb.compact() ? h("a", { class: "btn", "data-variant": "outline", "data-size": "sm", href: r.open, target: "_blank", rel: "noreferrer" }, "Technical trace", ui.icon("arrow-up-right")) : null,
+    stop)
 
   /** A time on the axis: "0 ms", "400 ms", "1.2 s", "3 min". */
   const ms = (n) => (n < 1000 ? `${Math.round(n)} ms` : n < 60_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)} s` : `${Math.round(n / 60_000)} min`)
@@ -113,8 +98,9 @@ fb.page("/runs", async (root, params) => {
     // Failed, stopped and paused runs say why in plain words.
     r.why && !waits ? ui.note(r.why, r.state === "paused" ? "warn" : r.state === "stopped" && r.code !== "person" ? "bad" : null, { "data-live": "why" }) : null,
     stats,
-    ways,
-    h("section", { class: "flex flex-col gap-3" },
+    // In a chat the run is a short card: its facts and its question; ⤢ shows the rows.
+    fb.compact() ? null : ways,
+    fb.compact() ? h("p", { class: "sub" }, `${num(r.rows.of)} rows: ⤢ shows each one and its steps.`) : h("section", { class: "flex flex-col gap-3" },
       h("h2", {}, "Rows"),
       table || h("p", { class: "text-muted-foreground" }, "No rows run yet."),
       table ? h("p", { class: "sub" }, "Tap a row for its steps.") : null,

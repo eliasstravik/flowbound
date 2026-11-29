@@ -44,6 +44,45 @@ test("a column of numbers sorts as numbers, not as text, and what is not a numbe
   await assert.rejects(table({ name: "sizes", sort: 'x"; drop table sizes; --' }), /has no column called/)
 })
 
+test("one filter at a time: equals, does not equal, greater and less than as numbers, is missing", async () => {
+  const f = async (field: string, operator: string, value?: string) => first(await table({ name: "sizes", field, operator, value, sort: "company" }), 5)
+  assert.deepEqual(await f("note", "eq", "BIG"), ["Bluebird", "Redwood"])
+  assert.deepEqual(await f("note", "ne", "big"), ["Ironclad", "Kestrel North", "kestrel South"])
+  assert.deepEqual(await f("employees", "gt", "20"), ["Bluebird", "Redwood"])
+  assert.deepEqual(await f("employees", "lt", "20"), ["Kestrel North"])
+  assert.deepEqual(await f("note", "missing"), ["Kestrel North", "kestrel South"])
+  // A filter and a search together, and the count of what they found.
+  const both = await table({ name: "sizes", search: "kestrel", field: "employees", operator: "gt", value: "10" })
+  assert.deepEqual([both.found, first(both)], [1, ["kestrel South"]])
+  // A filter with no value yet narrows nothing; a column that is not there is refused.
+  assert.equal((await table({ name: "sizes", field: "note", operator: "eq" })).found, undefined)
+  await assert.rejects(table({ name: "sizes", field: "nope", value: "x" }), /no column called nope to filter by/)
+  await assert.rejects(table({ name: "sizes", field: "note", operator: "like", value: "x" }), /"like" is not a filter/)
+})
+
+test("export: CSV or JSON of what the page shows, its filter, order and columns", async () => {
+  const out = async (input: Record<string, unknown>) => {
+    const r = await p.page("export", { table: "sizes", ...input })
+    if (!r.ok) throw new Error(r.error)
+    return r.result as { rows: number; truncated?: string; save: { name: string; text: string } }
+  }
+  const csv = await out({ field: "note", value: "big", sort: "employees", desc: true, columns: "company" })
+  assert.deepEqual([csv.save.name, csv.save.text.trim().split(/\r?\n/)], ["sizes.csv", ["company", "Redwood", "Bluebird"]])
+  const json = await out({ json: true, search: "kestrel", columns: "company,employees" })
+  assert.deepEqual(
+    [json.save.name, JSON.parse(json.save.text)],
+    [
+      "sizes.json",
+      [
+        { company: "Kestrel North", employees: "9" },
+        { company: "kestrel South", employees: "20" },
+      ],
+    ],
+  )
+  assert.equal(json.truncated, undefined)
+  assert.equal((await out({})).rows, 5)
+})
+
 test("results beside their list are searched and sorted the same way, across both", async () => {
   await p.page("set-key", { name: "fakedata", value: "sk-test-123" })
   await p.fb("import targets.csv")
