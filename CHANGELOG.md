@@ -2,6 +2,19 @@
 
 What changed in each version, in the words of what you will notice. Newest first.
 
+## 0.1.3
+
+A cleaner interface, and links that open on your phone.
+
+- **Data** is one long table you scroll, with a slim toolbar to filter, pick columns and export. Tap a cell to see where its answer came from.
+- **The menu** is Home, Workflows, Runs, Data and Context, then Settings with its sections. The Local or Live badge counts what is not live yet.
+- **Runs** is a table you can search and filter, with running ones first. A run's page puts any yes it waits for on top, with Copy and Not now.
+- **Workflows** is a table you can sort and filter. A workflow's tabs are Diagram, Runs, Data and Connections; its code is under ⋯.
+- **Home** shows Needs you as short rows, with what is running now.
+- **Context** shows your files beside the reader.
+- **In chat**, a run or a workflow is a short card; tap ⤢ for the rest. A workflow's diagram now draws there too, also on a phone.
+- **Links work from your phone.** Once you share Flowbound at an address, it keeps using that address every time it starts.
+
 ## 0.1.2
 
 A whole new interface.
