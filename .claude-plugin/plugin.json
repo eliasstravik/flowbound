@@ -1,6 +1,6 @@
 {
   "name": "flowbound",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Run GTM workflows in the open project or connect to your company's Flowbound.",
   "author": { "name": "Flowbound" },
   "license": "MIT",
