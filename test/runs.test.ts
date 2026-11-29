@@ -151,6 +151,23 @@ test("the agent passes the person's yes on: the run carries on with the new cap,
   assert.match(await p.fb("run find-sales-heads --try 10", { fails: true }), /Every one of the 30 rows in target_list already has a result/)
 })
 
+test("the Runs page's filters: status, time, search by workflow or number; a status that is not one is refused", async () => {
+  const runs = async (input: Record<string, unknown>) => (await api("runs", input)).result as { run: number; state: string; workflow: string }[]
+  const all = await runs({})
+  assert.ok(all.length >= 2)
+  assert.deepEqual(
+    (await runs({ status: "done" })).map((r) => r.state),
+    all.filter((r) => r.state === "done").map(() => "done"),
+  )
+  assert.equal((await runs({ since: "day" })).length, all.length)
+  assert.deepEqual(
+    (await runs({ search: `#${all.at(-1)!.run}` })).map((r) => r.run),
+    [all.at(-1)!.run],
+  )
+  assert.equal((await runs({ search: "sales heads" })).length, all.filter((r) => r.workflow === "find-sales-heads").length)
+  assert.match((await api("runs", { status: "lost" })).error, /"lost" is not a status/)
+})
+
 test("results sit beside the list's columns; a field says where it came from and what it cost", async () => {
   const t = await json("table sales_heads --limit 3")
   assert.deepEqual(

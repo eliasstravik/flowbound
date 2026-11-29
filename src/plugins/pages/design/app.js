@@ -34,7 +34,7 @@ import refreshCw from "lucide-static/icons/refresh-cw.svg"
 import ellipsis from "lucide-static/icons/ellipsis.svg"
 import columns3 from "lucide-static/icons/columns-3.svg"
 import listFilter from "lucide-static/icons/list-filter.svg"
-import { cellView, chatTable, grid as makeGrid, menu as dropMenu, popover } from "./grid.js"
+import { cellView, chatTable, grid as makeGrid, menu as dropMenu, popover, runsTable } from "./grid.js"
 
 const ICONS = { "arrow-down": arrowDown, "arrow-up": arrowUp, "arrow-up-right": arrowUpRight, "chevron-down": chevronDown, "chevron-left": chevronLeft, "chevron-right": chevronRight, "circle-alert": circleAlert, "circle-check": circleCheck, clock, code, coins, copy, database, download, "file-text": fileText, folder, globe, "maximize-2": maximize, menu, play, repeat, search, sparkles, "square-pen": squarePen, "square-arrow-out-up-right": squareArrowOutUpRight, table, "triangle-alert": triangleAlert, upload, "user-check": userCheck, x, "refresh-cw": refreshCw, ellipsis, "columns-3": columns3, "list-filter": listFilter }
 
@@ -373,14 +373,17 @@ const fb = (() => {
     /** A state as a dot and a word: ui.status("running"), ui.status("stopped", "Stopped at its cap", "warn") */
     status: (state, text, tone) => h("span", { class: "status", "data-tone": tone || TONES[state] || "idle" }, text || state.replace(/^./, (c) => c.toUpperCase())),
     /** A run's state as the Runs list and a run's page say it: Running · 57 of 200, Waiting for a yes, Done, Failed. */
+    // A run with failed rows reads "Done, 3 failed" with an amber dot; Not now reads "Stopped: not now".
     runState: (r, short) =>
       r.asks
         ? ui.status("waiting", "Waiting for a yes", "warn")
         : r.state === "running"
           ? ui.status("running", short ? "Running" : `Running · ${num(r.rows.done)} of ${num(r.rows.of)}`)
           : r.state === "stopped"
-            ? ui.status("stopped", r.code === "person" ? "Stopped" : "Failed", "bad")
-            : ui.status(r.state),
+            ? ui.status("stopped", r.code === "person" ? (/^Not now/.test(r.why || "") ? "Stopped: not now" : "Stopped") : "Failed", "bad")
+            : r.state === "done" && r.rows?.failed
+              ? ui.status("done", `Done, ${num(r.rows.failed)} failed`, "warn")
+              : ui.status(r.state),
     badge: (text, tone) => h("span", { class: "badge", "data-variant": tone === "bad" ? "destructive" : "secondary", "data-tone": tone }, text),
     /** The top of a page: ui.head({ title, sub, back: ["/runs", "All runs"], status, actions }) */
     head(o) {
@@ -550,7 +553,8 @@ const fb = (() => {
     return out
   }
   // The Data table and its parts (grid.js): they reach the page through these.
-  const kit = { h, call, ui, act, say, copy, open, supports, deeper, stay: (p) => stay(p), params: () => params }
+  const kit = { h, call, ui, act, say, copy, open, go, poll, money, ago, when, supports, deeper, redraw: () => draw(), stay: (p) => stay(p), params: () => params }
+  ui.runs = (o) => runsTable(kit, o)
   ui.grid = (o) => makeGrid(kit, o)
   ui.chatTable = (name) => chatTable(kit, name)
   ui.popover = (button, panel, width) => popover(kit, button, panel, width)

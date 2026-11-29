@@ -410,6 +410,55 @@ export async function grid(fb, o) {
 }
 
 /**
+ * Runs as a table: Workflow (with its run number), Status, Started, Duration, Cost; search, filters for workflow,
+ * status and time, refresh, Newest and Older. Running runs come first. o.workflow: only that workflow's runs (its
+ * Runs tab), so no workflow filter. Refreshed every 3 seconds while something runs, every 15 seconds otherwise.
+ */
+export async function runsTable(fb, o = {}) {
+  const { h, call, ui } = fb
+  const p = fb.params()
+  const page = Math.max(1, Math.floor(Number(p.page)) || 1)
+  const [got, flows] = await Promise.all([
+    call("runs", { workflow: o.workflow || p.wf || undefined, status: p.status || undefined, since: p.period || undefined, search: p.q || undefined, offset: (page - 1) * 50, limit: 51 }),
+    o.workflow ? null : call("workflows").catch(() => []),
+  ])
+  const runs = got.slice(0, 50)
+  const narrowed = !!(p.wf || p.status || p.period || p.q)
+  let typing
+  const q = h("input", { class: "input", type: "search", name: "q", placeholder: "Search runs", "aria-label": "Search runs", autocomplete: "off", value: p.q || "" })
+  q.addEventListener("input", () => (clearTimeout(typing), (typing = setTimeout(() => fb.stay({ q: q.value.trim() || null, page: null }), 350))))
+  const pick = (name, label, options) =>
+    h("select", { class: "select", name, "aria-label": label, onchange: (e) => fb.stay({ [name]: e.target.value || null, page: null }) }, options.map(([v, t]) => h("option", { value: v, selected: (p[name] || "") === v }, t)))
+  const refresh = h("button", { class: "btn", "data-variant": "outline", "data-size": "icon-sm", type: "button", "aria-label": "Refresh", title: `Updated ${clock()}` }, ui.icon("refresh-cw"))
+  refresh.onclick = () => fb.act(refresh, () => fb.redraw())
+  const bar = h("div", { class: "toolbar runs-bar", role: "search" },
+    q,
+    flows ? pick("wf", "Workflow", [["", "All workflows"], ...flows.map((w) => [w.id, w.title])]) : null,
+    pick("status", "Status", [["", "All statuses"], ["running", "Running"], ["waiting", "Waiting for a yes"], ["done", "Done"], ["failed", "Failed"], ["stopped", "Stopped"]]),
+    pick("period", "Time", [["", "Any time"], ["day", "Past day"], ["week", "Past week"], ["month", "Past month"]]),
+    refresh)
+  const row = (r) =>
+    h("tr", { class: "tap", onclick: (e) => e.target.closest("a") || fb.go("/runs", { run: r.run }) },
+      h("td", {}, ui.link("/runs", { run: r.run }, r.title, { class: "font-medium no-underline hover:underline" }), h("span", { class: "rid" }, `#${r.run}${r.folder ? ` · ${r.folder.split("/").map((x) => x.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase())).join(" / ")}` : ""}`)),
+      h("td", { "data-live": `state${r.run}` }, ui.runState(r)),
+      h("td", { title: new Date(r.at).toLocaleString() }, fb.ago(r.at)),
+      h("td", { class: "num text-right", "data-live": `took${r.run}` }, r.took || "—"),
+      h("td", { class: "num text-right", "data-live": `cost${r.run}` }, r.spent.usd ? fb.money(r.spent.usd) : r.spent.writes ? `${r.spent.writes} writes` : "$0"))
+  const turn = (label, to, off) => h("button", { class: "btn", "data-variant": "outline", "data-size": "sm", type: "button", disabled: off, onclick: () => fb.stay({ page: to > 1 ? to : null }) }, label)
+  const table = runs.length
+    ? h("div", { class: "table-container", tabindex: "0", role: "region", "aria-label": "Runs" },
+        h("table", { class: "table runs" },
+          h("thead", {}, h("tr", {}, ["Workflow", "Status", "Started", "Duration", "Cost"].map((t, i) => h("th", { scope: "col", class: i > 2 ? "text-right" : null }, t)))),
+          h("tbody", {}, runs.map(row))))
+    : narrowed
+      ? h("div", { class: "gone" }, h("p", {}, "No runs match."), h("button", { class: "btn", "data-variant": "outline", type: "button", onclick: () => fb.stay({ q: null, wf: null, status: null, period: null, page: null }) }, "Show every run"))
+      : h("p", { class: "text-muted-foreground" }, o.none || "No runs yet.")
+  const foot = runs.length || page > 1 ? h("div", { class: "grid-foot justify-between" }, h("span", {}, "Running first · tap a run to open its page"), h("div", { class: "actions" }, turn("Newest", 1, page <= 1), turn("Older runs", page + 1, got.length <= 50))) : null
+  fb.poll(runs.some((r) => r.state === "running") ? 3000 : 15_000)
+  return [bar, table, foot].filter(Boolean)
+}
+
+/**
  * The table in a chat: three columns and five rows, Load more, and the count. The chat's ⤢ opens the whole Data table
  * in full screen.
  */

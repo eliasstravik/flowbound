@@ -369,6 +369,17 @@
   details.fold[open] > summary { @apply mb-2; }
   details.fold > :not(summary) + * { @apply mt-2; }
 
+  /* Runs as a table: single-line rows, the run's number under its workflow, numbers on the right. */
+  .runs-bar .input[type="search"] { @apply h-8 max-w-60 min-w-30 flex-[1_1_9rem] max-sm:h-11 max-sm:max-w-none max-sm:basis-full; }
+  .runs-bar .select { @apply h-8 w-auto max-sm:h-11 max-sm:min-w-0 max-sm:flex-1; }
+  .table.runs td { @apply py-1.5 whitespace-nowrap; }
+  .table .rid { @apply text-muted-foreground block font-mono text-[0.8125rem]; }
+  /* A run's facts: Status, Rows, Spent, Started, Duration, Run ID. */
+  .runfacts { @apply grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-6 gap-y-3; }
+  .runfacts > div { @apply flex min-w-0 flex-col gap-0.5; }
+  .runfacts dt { @apply text-muted-foreground text-[0.8125rem]; }
+  .runfacts dd { @apply font-medium tabular-nums; }
+
   /* Not there: one muted line and one way back. */
   .gone { @apply flex flex-col items-start gap-3 py-4; }
   .gone > p { @apply text-muted-foreground; }
